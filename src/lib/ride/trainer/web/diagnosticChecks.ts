@@ -455,7 +455,12 @@ function evaluateReconnect(s: DiagnosticSnapshot): CheckResult {
   const title = "Unplug and reconnect";
   const d = s.diagnostics;
   if (s.gaveUp) {
-    return { step: 8, title, state: "fail", detail: "Gave up after 60 s without the trainer. Plug it back in and press Reconnect." };
+    return {
+      step: 8,
+      title,
+      state: "fail",
+      detail: "The automatic reconnect gave up after 60 s. To retry, reconnect, then unplug the trainer for 10 s and let it come back by itself.",
+    };
   }
   if (s.trainerStatus === "reconnecting") {
     return { step: 8, title, state: "waiting", detail: "Reconnecting: plug the trainer back in." };

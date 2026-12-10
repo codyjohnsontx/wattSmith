@@ -318,6 +318,9 @@ describe("checklist rows prove what they claim", () => {
       },
     };
     expect(step(proven, 8)).toMatchObject({ state: "pass", detail: expect.stringContaining("150 W accepted after reconnecting") });
+    const manualAfterGiveUp = { ...proven, trainerStatus: "connected" as const, gaveUp: true };
+    expect(step(manualAfterGiveUp, 8).state).toBe("fail");
+    expect(step(manualAfterGiveUp, 8).detail).not.toContain("Set a target");
   });
 
   it("passes the connect step once connected, including while reconnecting", () => {

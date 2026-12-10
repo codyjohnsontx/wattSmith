@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrainerDiagnostics } from "./TrainerDiagnostics";
 
@@ -26,5 +26,36 @@ describe("TrainerDiagnostics browser support", () => {
     expect(screen.getByRole("button", { name: "Connect trainer" })).toBeEnabled();
     expect(screen.getByText(/Simulated trainer: no Bluetooth is used/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set 150 W" })).toBeDisabled();
+  });
+});
+
+describe("TrainerDiagnostics step 8", () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  it("keeps step 8 failed after the automatic reconnect gave up and the rider pressed Reconnect", async () => {
+    vi.useFakeTimers();
+    render(<TrainerDiagnostics fake />);
+    fireEvent.click(screen.getByRole("button", { name: "Connect trainer" }));
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Set 150 W" }));
+    await advance(3000);
+    fireEvent.click(screen.getByRole("button", { name: "Unplug simulated trainer" }));
+    await advance(61_000);
+    expect(screen.getByText("Gave up reconnecting after 60 s.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Plug it back in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await advance(3000);
+    expect(screen.queryByText("Gave up reconnecting after 60 s.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Reconnected to .* without the chooser/)).toBeInTheDocument();
+    const row = screen.getByText("8. Unplug and reconnect").closest("li")!;
+    expect(row).toHaveTextContent("Fail");
+    expect(row).toHaveTextContent("The automatic reconnect gave up after 60 s.");
+    expect(row).not.toHaveTextContent("Set a target");
   });
 });

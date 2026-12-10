@@ -276,7 +276,6 @@ export class WebBluetoothTrainer implements Trainer {
 
   async disconnect(): Promise<void> {
     this.targetGeneration += 1;
-    this.awaitingPostReconnectTarget = false;
     this.teardownConnection();
     await this.link.disconnect();
     this.emitter.emit("disconnect", { reason: "requested" });
@@ -560,6 +559,7 @@ export class WebBluetoothTrainer implements Trainer {
       this.awaitingPostReconnectTarget = true;
       this.postReconnectTarget = null;
     }
+    if (status === "disconnected") this.awaitingPostReconnectTarget = false;
     this.emitter.emit("status", status);
     this.emitter.emit("diagnostic", { type: "changed" });
     if (status !== "connected") return;

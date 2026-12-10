@@ -302,8 +302,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
           } else if (status === "connected" && reconnectStartedAt.current !== null) {
             setLastReconnectMs(now - reconnectStartedAt.current);
             reconnectStartedAt.current = null;
-          } else if (status === "connecting") {
-            setGaveUp(false);
           }
         }),
         trainer.on("disconnect", ({ reason }) => {
@@ -362,6 +360,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
       trainerRef.current = trainer;
       attachTrainer(trainer);
       setTargetTests([]);
+      setGaveUp(false);
       setLiveProof(null);
       setAcknowledged(new Set());
       setDiagnostics(null);
