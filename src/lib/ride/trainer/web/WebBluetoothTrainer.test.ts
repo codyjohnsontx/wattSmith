@@ -517,6 +517,26 @@ describe("WebBluetoothTrainer review reproductions", () => {
     expect(trainer.diagnostics.postReconnectTarget).toEqual({ watts: 150, result: { status: "applied", watts: 150, clamped: false } });
   });
 
+  it("keeps a refused post-reconnect target after the rider disconnects and connects again", async () => {
+    const { clock, device, trainer } = await connected();
+    await drive(clock, trainer.setTargetPower(150));
+    device.cadenceRpm = 0;
+    device.powerOff();
+    await run(clock, 1000);
+    device.powerOn();
+    await run(clock, 6000);
+    expect(trainer.status).toBe("connected");
+    const refused = { watts: 150, result: { status: "rejected", reason: "operationFailed" } };
+    expect(trainer.diagnostics.postReconnectTarget).toEqual(refused);
+    await drive(clock, trainer.disconnect());
+    device.cadenceRpm = 90;
+    await drive(clock, trainer.connect());
+    await run(clock, 1000);
+    expect(trainer.status).toBe("connected");
+    expect(trainer.diagnostics.targetResult).toEqual({ status: "applied", watts: 150, clamped: false });
+    expect(trainer.diagnostics.postReconnectTarget).toEqual(refused);
+  });
+
   it("starts a first connection without waiting for a post-reconnect target", async () => {
     const { clock, trainer } = await connected();
     await drive(clock, trainer.setTargetPower(150));

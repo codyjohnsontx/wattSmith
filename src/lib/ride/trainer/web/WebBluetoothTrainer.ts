@@ -187,7 +187,6 @@ export class WebBluetoothTrainer implements Trainer {
   // that awaited something (control, a retry) is dropped when a newer request
   // arrived meanwhile, so an older target can never follow a newer one.
   private targetGeneration = 0;
-  private previousStatus: TrainerStatus = "disconnected";
   private awaitingPostReconnectTarget = false;
   private postReconnectTarget: TrainerDiagnostics["postReconnectTarget"] = null;
   private targetResult: TargetPowerResult | null = null;
@@ -277,6 +276,7 @@ export class WebBluetoothTrainer implements Trainer {
 
   async disconnect(): Promise<void> {
     this.targetGeneration += 1;
+    this.awaitingPostReconnectTarget = false;
     this.teardownConnection();
     await this.link.disconnect();
     this.emitter.emit("disconnect", { reason: "requested" });
@@ -556,8 +556,6 @@ export class WebBluetoothTrainer implements Trainer {
   }
 
   private handleStatus(status: TrainerStatus): void {
-    const previous = this.previousStatus;
-    this.previousStatus = status;
     if (status === "reconnecting") {
       this.awaitingPostReconnectTarget = true;
       this.postReconnectTarget = null;
@@ -565,9 +563,6 @@ export class WebBluetoothTrainer implements Trainer {
     this.emitter.emit("status", status);
     this.emitter.emit("diagnostic", { type: "changed" });
     if (status !== "connected") return;
-    // A manual Reconnect after the loop gave up is still a recovery from a
-    // drop (reconnectCount counts drops), so keep waiting for the proof target.
-    if (previous !== "reconnecting" && this.link.reconnectCount === 0) this.awaitingPostReconnectTarget = false;
     // Silence is measured from now: setup may have taken a while.
     const now = this.options.clock.now();
     for (const stream of this.dataStreams.values()) stream.lastAtMs = now;
