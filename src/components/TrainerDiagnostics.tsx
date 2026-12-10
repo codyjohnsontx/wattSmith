@@ -565,8 +565,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     controlState: diagnostics?.controlState ?? null,
     ergOn: ergActive,
     targetWatts,
-    targetResult:
-      latestTarget && latestTarget.sessionId === sessionId && latestTarget.watts === targetWatts ? latestTarget.result : null,
+    targetResult: diagnostics?.targetResult ?? null,
   });
   const recording = captureEndsAt !== null;
   const recordLabel = recording ? `Recording... ${Math.max(0, Math.ceil((captureEndsAt - nowMs) / 1000))} s` : "Record 30 s";

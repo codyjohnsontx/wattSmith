@@ -338,7 +338,7 @@ export interface TrainerModeInput {
   controlState: TrainerDiagnostics["controlState"] | null;
   ergOn: boolean;
   targetWatts: number | null;
-  // The trainer's answer to targetWatts, when the page sent it this session.
+  // The trainer's answer to its latest write of targetWatts.
   targetResult: TargetPowerResult | null;
 }
 
@@ -378,7 +378,7 @@ export function describeTrainerMode(m: TrainerModeInput): TrainerMode {
     const reason = m.targetResult.status === "rejected" ? m.targetResult.reason : m.targetResult.status;
     return {
       label: `${m.targetWatts} W requested, not accepted: ${reason}`,
-      detail: "The trainer is not holding this target, so power follows your effort. Pedal, then press Set again.",
+      detail: "The trainer is not holding this target, so power follows your effort. Pedal; the target is sent again, or press Set again.",
       tone: "warn",
     };
   }

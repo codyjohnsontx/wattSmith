@@ -31,6 +31,7 @@ const diagnostics: TrainerDiagnostics = {
   controlState: "granted",
   reconnectCount: 0,
   postReconnectTarget: null,
+  targetResult: null,
 };
 
 const base: DiagnosticSnapshot = {

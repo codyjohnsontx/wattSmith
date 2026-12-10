@@ -196,10 +196,13 @@ describe("WebBluetoothTrainer targets", () => {
     device.cadenceRpm = 0;
     await run(clock, 1000);
     expect(await drive(clock, trainer.setTargetPower(200))).toEqual({ status: "rejected", reason: "operationFailed" });
+    expect(trainer.diagnostics.targetResult).toEqual({ status: "rejected", reason: "operationFailed" });
     device.cadenceRpm = 90;
     await run(clock, 2000);
     expect(device.targetWatts).toBe(200);
     expect(logs()).toContain("Pedaling again: re-sending 200 W.");
+    // The trainer's own re-send is what the page reports, not the first refusal.
+    expect(trainer.diagnostics.targetResult).toEqual({ status: "applied", watts: 200, clamped: false });
   });
 
   it("remembers the target while ERG is off and sends a flat road instead", async () => {
@@ -210,8 +213,11 @@ describe("WebBluetoothTrainer targets", () => {
     expect(device.ergMode).toBe(false);
     expect(await drive(clock, trainer.setTargetPower(220))).toEqual({ status: "applied", watts: 220, clamped: false });
     expect(device.targetWatts).toBe(200);
+    // Remembered, not written: the trainer has not answered for 220 W.
+    expect(trainer.diagnostics.targetResult).toBeNull();
     await drive(clock, trainer.setErgEnabled(true));
     expect(device.targetWatts).toBe(220);
+    expect(trainer.diagnostics.targetResult).toEqual({ status: "applied", watts: 220, clamped: false });
     expect(device.ergMode).toBe(true);
   });
 });
@@ -501,8 +507,11 @@ describe("WebBluetoothTrainer review reproductions", () => {
     expect(trainer.diagnostics.postReconnectTarget).toBeNull();
     device.powerOff();
     await run(clock, 1000);
+    // The trainer forgot the target with the link.
+    expect(trainer.diagnostics.targetResult).toBeNull();
     device.powerOn();
     await run(clock, 6000);
     expect(trainer.diagnostics.postReconnectTarget).toEqual({ watts: 150, result: { status: "applied", watts: 150, clamped: false } });
+    expect(trainer.diagnostics.targetResult).toEqual({ status: "applied", watts: 150, clamped: false });
   });
 });

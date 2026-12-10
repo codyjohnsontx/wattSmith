@@ -76,6 +76,9 @@ export interface TrainerDiagnostics {
   // The first target result after the latest reconnect: proof that control
   // came back, not just the link. Null until a target is attempted.
   postReconnectTarget: { watts: number; result: TargetPowerResult } | null;
+  // The trainer's answer to the latest write of the current target on this
+  // connection, whoever sent it; null until it answers.
+  targetResult: TargetPowerResult | null;
 }
 
 export type DiagnosticEvent =
@@ -133,6 +136,7 @@ const emptyDiagnostics = (): TrainerDiagnostics => ({
   controlState: "none",
   reconnectCount: 0,
   postReconnectTarget: null,
+  targetResult: null,
 });
 
 const noCapabilities: TrainerCapabilities = {
@@ -180,6 +184,7 @@ export class WebBluetoothTrainer implements Trainer {
   private previousStatus: TrainerStatus = "disconnected";
   private awaitingPostReconnectTarget = false;
   private postReconnectTarget: TrainerDiagnostics["postReconnectTarget"] = null;
+  private targetResult: TargetPowerResult | null = null;
   // A target the trainer refused with "operation failed" (a stopped flywheel);
   // re-sent on the first sample with cadence.
   private retryWhenPedaling: number | null = null;
@@ -234,7 +239,12 @@ export class WebBluetoothTrainer implements Trainer {
   }
 
   get diagnostics(): TrainerDiagnostics {
-    return { ...this.info, reconnectCount: this.link.reconnectCount, postReconnectTarget: this.postReconnectTarget };
+    return {
+      ...this.info,
+      reconnectCount: this.link.reconnectCount,
+      postReconnectTarget: this.postReconnectTarget,
+      targetResult: this.targetResult,
+    };
   }
 
   get name(): string {
@@ -289,7 +299,12 @@ export class WebBluetoothTrainer implements Trainer {
 
   async setTargetPower(watts: number): Promise<TargetPowerResult> {
     const written = this.ergEnabled;
+    const generation = this.targetGeneration + 1;
     const result = await this.applyTarget(watts);
+    if (written && generation === this.targetGeneration && result.status !== "superseded") {
+      this.targetResult = result;
+      this.emitter.emit("diagnostic", { type: "changed" });
+    }
     if (written && this.awaitingPostReconnectTarget && this.status === "connected" && result.status !== "superseded") {
       this.postReconnectTarget = { watts: this.lastTargetWatts ?? Math.round(watts), result };
       if (result.status === "applied") this.awaitingPostReconnectTarget = false;
@@ -307,6 +322,10 @@ export class WebBluetoothTrainer implements Trainer {
     if (clamped) this.log("info", `Target ${Math.round(watts)} W clamped to ${target} W (supported range).`);
     this.lastTargetWatts = target;
     const generation = ++this.targetGeneration;
+    if (this.targetResult !== null) {
+      this.targetResult = null;
+      this.emitter.emit("diagnostic", { type: "changed" });
+    }
     this.retryWhenPedaling = null;
     if (!this.ergEnabled) return { status: "applied", watts: target, clamped };
 
@@ -523,6 +542,7 @@ export class WebBluetoothTrainer implements Trainer {
     this.previousCrank = null;
     this.cyclingPowerCadence = undefined;
     this.lastCadenceRpm = undefined;
+    this.targetResult = null;
     if (this.info.controlState !== "none") {
       this.info = { ...this.info, controlState: "none" };
       this.emitter.emit("diagnostic", { type: "changed" });
