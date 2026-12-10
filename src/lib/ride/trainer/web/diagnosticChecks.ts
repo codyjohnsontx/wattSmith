@@ -37,21 +37,30 @@ export interface LiveReading {
   atMs: number;
   powerWatts?: number;
   cadenceRpm?: number;
-  // Notifications in the last RATE_WINDOW_MS.
-  recentCount: number;
+  // Notifications per second over the last RATE_WINDOW_MS; undefined until
+  // the current run of notifications spans that window.
+  rateHz?: number;
   // Mean power over the last AGREEMENT_WINDOW_MS.
   averagePowerWatts?: number;
-  // Lowest power and cadence over the last AGREEMENT_WINDOW_MS, and how many
-  // notifications that window holds: row 4 needs the rider pedaling throughout.
+  // Lowest power and cadence over the last AGREEMENT_WINDOW_MS, each over the
+  // notifications that carry it; undefined when fewer than
+  // PEDALING_MIN_SAMPLES do. Row 4 needs the rider pedaling throughout.
   minPowerWatts?: number;
   minCadenceRpm?: number;
-  windowCount?: number;
 }
 
 export interface PowerSample {
   atMs: number;
   powerWatts?: number;
   cadenceRpm?: number;
+}
+
+// A characteristic's notifications in the last RATE_WINDOW_MS, and when the
+// current run of them began: the first notification on this connection or
+// after a gap longer than FRESH_MS.
+export interface RecentHistory {
+  sinceMs: number;
+  samples: PowerSample[];
 }
 
 // The first window in which row 4 passed, kept so the row stays passed after
@@ -95,38 +104,36 @@ export const SETTLE_HOLD_MS = 2000;
 export const RESPONSE_LIMIT_MS = 1000;
 // The plan expects about 3 s; allow some margin before calling it a fail.
 export const SETTLE_LIMIT_MS = 6000;
-// Row 4 needs at least this many notifications in the agreement window, every
-// one with power and cadence above zero.
+// Row 4 needs at least this many notifications with power, and this many with
+// cadence, in the agreement window, every one above zero.
 export const PEDALING_MIN_SAMPLES = 2;
 
 // Adds one notification to a characteristic's recent history and summarizes it.
 export function addRecentSample(
-  history: PowerSample[],
+  history: RecentHistory | null,
   sample: PowerSample,
-): Omit<LiveReading, "atMs" | "powerWatts" | "cadenceRpm"> & { history: PowerSample[] } {
-  const recent = [...history.filter((h) => sample.atMs - h.atMs < RATE_WINDOW_MS), sample];
-  const window = recent.filter((h) => sample.atMs - h.atMs < AGREEMENT_WINDOW_MS);
+): Omit<LiveReading, "atMs" | "powerWatts" | "cadenceRpm"> & { history: RecentHistory } {
+  const previous = history?.samples.at(-1);
+  const continuous = history !== null && previous !== undefined && sample.atMs - previous.atMs <= FRESH_MS;
+  const sinceMs = continuous ? history.sinceMs : sample.atMs;
+  const samples = [...(continuous ? history.samples : []).filter((h) => sample.atMs - h.atMs < RATE_WINDOW_MS), sample];
+  const window = samples.filter((h) => sample.atMs - h.atMs < AGREEMENT_WINDOW_MS);
   const powers = window.flatMap((h) => (h.powerWatts !== undefined ? [h.powerWatts] : []));
   const cadences = window.flatMap((h) => (h.cadenceRpm !== undefined ? [h.cadenceRpm] : []));
+  const lowest = (values: number[]) => (values.length >= PEDALING_MIN_SAMPLES ? Math.min(...values) : undefined);
   return {
-    history: recent,
-    recentCount: recent.length,
-    windowCount: window.length,
+    history: { sinceMs, samples },
+    rateHz: sample.atMs - sinceMs >= RATE_WINDOW_MS ? samples.length / (RATE_WINDOW_MS / 1000) : undefined,
     averagePowerWatts: powers.length ? powers.reduce((sum, w) => sum + w, 0) / powers.length : undefined,
-    minPowerWatts: powers.length ? Math.min(...powers) : undefined,
-    // Undefined unless every notification in the window carried cadence.
-    minCadenceRpm: cadences.length === window.length ? Math.min(...cadences) : undefined,
+    minPowerWatts: lowest(powers),
+    minCadenceRpm: lowest(cadences),
   };
 }
 
-// Pedaling throughout the agreement window: enough notifications, and power
-// and cadence above zero in every one.
+// Pedaling throughout the agreement window: power and cadence above zero in
+// every notification that carries them.
 export function isPedaling(reading: LiveReading): boolean {
-  return (
-    (reading.windowCount ?? 0) >= PEDALING_MIN_SAMPLES &&
-    (reading.minPowerWatts ?? 0) > 0 &&
-    (reading.minCadenceRpm ?? 0) > 0
-  );
+  return (reading.minPowerWatts ?? 0) > 0 && (reading.minCadenceRpm ?? 0) > 0;
 }
 
 export function newTargetTest(watts: number, sentAtMs: number, sessionId = 0): TargetTest {
@@ -291,9 +298,9 @@ export function evaluateLiveData(s: DiagnosticSnapshot): CheckResult {
   if (!fresh(ibd, s.nowMs) || ibd?.powerWatts === undefined || ibd.cadenceRpm === undefined) {
     return { step: 4, title, state: "waiting", detail: "Pedal: waiting for Indoor Bike Data with power and cadence." };
   }
-  const rateHz = ibd.recentCount / (RATE_WINDOW_MS / 1000);
-  const now = `${ibd.powerWatts} W at ${Math.round(ibd.cadenceRpm)} rpm, ${rateHz.toFixed(1)} updates/s`;
-  if (rateHz < 0.8) return { step: 4, title, state: "fail", detail: `${now}; under the 0.8 updates/s minimum` };
+  const rate = ibd.rateHz === undefined ? "measuring updates/s" : `${ibd.rateHz.toFixed(1)} updates/s`;
+  const now = `${ibd.powerWatts} W at ${Math.round(ibd.cadenceRpm)} rpm, ${rate}`;
+  if (ibd.rateHz !== undefined && ibd.rateHz < 0.8) return { step: 4, title, state: "fail", detail: `${now}; under the 0.8 updates/s minimum` };
   if (!isPedaling(ibd)) {
     return {
       step: 4,
@@ -301,6 +308,9 @@ export function evaluateLiveData(s: DiagnosticSnapshot): CheckResult {
       state: "waiting",
       detail: `${now}. Pedal: power and cadence must stay above zero for ${AGREEMENT_WINDOW_MS / 1000} s.`,
     };
+  }
+  if (ibd.rateHz === undefined) {
+    return { step: 4, title, state: "waiting", detail: `${now}. Keep pedaling while the update rate is measured over ${RATE_WINDOW_MS / 1000} s.` };
   }
   const agreement = powerAgreement(s.diagnostics, ibd, cps, s.nowMs);
   return { step: 4, title, state: agreement.state, detail: `${now}; ${agreement.summary}` };
@@ -328,6 +338,8 @@ export interface TrainerModeInput {
   controlState: TrainerDiagnostics["controlState"] | null;
   ergOn: boolean;
   targetWatts: number | null;
+  // The trainer's answer to targetWatts, when the page sent it this session.
+  targetResult: TargetPowerResult | null;
 }
 
 export interface TrainerMode {
@@ -358,7 +370,15 @@ export function describeTrainerMode(m: TrainerModeInput): TrainerMode {
   if (m.targetWatts === null) {
     return {
       label: "No target set",
-      detail: "The trainer uses its own resistance, so power follows your effort and is not held. Press Set 150 W to start ERG.",
+      detail: "The trainer uses its own resistance, so power follows your effort and is not held. Pedal first, then press Set 150 W to start ERG.",
+      tone: "warn",
+    };
+  }
+  if (m.targetResult && m.targetResult.status !== "applied") {
+    const reason = m.targetResult.status === "rejected" ? m.targetResult.reason : m.targetResult.status;
+    return {
+      label: `${m.targetWatts} W requested, not accepted: ${reason}`,
+      detail: "The trainer is not holding this target, so power follows your effort. Pedal, then press Set again.",
       tone: "warn",
     };
   }

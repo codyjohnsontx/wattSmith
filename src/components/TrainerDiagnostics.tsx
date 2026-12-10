@@ -22,7 +22,6 @@ import {
   newTargetTest,
   nextLiveProof,
   nextStep,
-  RATE_WINDOW_MS,
   trackTargetPower,
 } from "@/lib/ride/trainer/web/diagnosticChecks";
 import type {
@@ -31,6 +30,7 @@ import type {
   LiveDataProof,
   LiveReading,
   PowerSample,
+  RecentHistory,
   TargetTest,
   TrainerMode,
 } from "@/lib/ride/trainer/web/diagnosticChecks";
@@ -151,8 +151,8 @@ function Metric({ label, value, unit, sub }: { label: string; value: string; uni
 function freshness(reading: LiveReading | null, nowMs: number): string {
   if (!reading) return "no data yet";
   const age = nowMs - reading.atMs;
-  const rate = reading.recentCount / (RATE_WINDOW_MS / 1000);
-  return age > 3000 ? `stale: last ${seconds(age)} s ago` : `${rate.toFixed(1)} updates/s`;
+  if (age > 3000) return `stale: last ${seconds(age)} s ago`;
+  return reading.rateHz === undefined ? "measuring update rate" : `${reading.rateHz.toFixed(1)} updates/s`;
 }
 
 // The big number on a power tile: the 3 s average, which reads steadily even
@@ -205,7 +205,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const logId = useRef(0);
   const showRawRef = useRef(showRaw);
   const captureRef = useRef<CaptureRecorder | null>(null);
-  const recentRef = useRef<Record<string, PowerSample[]>>({});
+  const recentRef = useRef<Record<string, RecentHistory>>({});
   const reconnectStartedAt = useRef<number | null>(null);
   const captureTimer = useRef<number | null>(null);
 
@@ -237,7 +237,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
 
   // Rate and average power per characteristic.
   const trackRecent = useCallback((key: string, sample: PowerSample) => {
-    const { history, ...summary } = addRecentSample(recentRef.current[key] ?? [], sample);
+    const { history, ...summary } = addRecentSample(recentRef.current[key] ?? null, sample);
     recentRef.current[key] = history;
     return summary;
   }, []);
@@ -293,7 +293,10 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
         }),
         trainer.on("status", (status) => {
           setTrainerStatus(status);
-          if (status === "connected") setSessionId(++sessionRef.current);
+          if (status === "connected") {
+            setSessionId(++sessionRef.current);
+            recentRef.current = {};
+          }
           const now = browserClock.now();
           if (status === "reconnecting") {
             reconnectStartedAt.current = now;
@@ -562,6 +565,8 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     controlState: diagnostics?.controlState ?? null,
     ergOn: ergActive,
     targetWatts,
+    targetResult:
+      latestTarget && latestTarget.sessionId === sessionId && latestTarget.watts === targetWatts ? latestTarget.result : null,
   });
   const recording = captureEndsAt !== null;
   const recordLabel = recording ? `Recording... ${Math.max(0, Math.ceil((captureEndsAt - nowMs) / 1000))} s` : "Record 30 s";
