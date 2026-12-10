@@ -503,6 +503,26 @@ describe("WebBluetoothTrainer review reproductions", () => {
     expect(trainer.diagnostics.postReconnectTarget).toEqual({ watts: 160, result: { status: "applied", watts: 160, clamped: false } });
   });
 
+  it("records the re-sent target after a manual Reconnect that follows a give-up", async () => {
+    const { clock, device, trainer } = await connected();
+    await drive(clock, trainer.setTargetPower(150));
+    device.powerOff();
+    await run(clock, 61_000, 100);
+    expect(trainer.status).toBe("disconnected");
+    device.powerOn();
+    await drive(clock, trainer.connect());
+    await run(clock, 1000);
+    expect(trainer.status).toBe("connected");
+    // Step 8 needs this proof; without it the row waits forever.
+    expect(trainer.diagnostics.postReconnectTarget).toEqual({ watts: 150, result: { status: "applied", watts: 150, clamped: false } });
+  });
+
+  it("starts a first connection without waiting for a post-reconnect target", async () => {
+    const { clock, trainer } = await connected();
+    await drive(clock, trainer.setTargetPower(150));
+    expect(trainer.diagnostics.postReconnectTarget).toBeNull();
+  });
+
   it("records the first target result after a reconnect", async () => {
     const { clock, device, trainer } = await connected();
     await drive(clock, trainer.setTargetPower(150));

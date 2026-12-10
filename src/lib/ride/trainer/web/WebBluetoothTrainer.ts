@@ -565,7 +565,9 @@ export class WebBluetoothTrainer implements Trainer {
     this.emitter.emit("status", status);
     this.emitter.emit("diagnostic", { type: "changed" });
     if (status !== "connected") return;
-    if (previous !== "reconnecting") this.awaitingPostReconnectTarget = false;
+    // A manual Reconnect after the loop gave up is still a recovery from a
+    // drop (reconnectCount counts drops), so keep waiting for the proof target.
+    if (previous !== "reconnecting" && this.link.reconnectCount === 0) this.awaitingPostReconnectTarget = false;
     // Silence is measured from now: setup may have taken a while.
     const now = this.options.clock.now();
     for (const stream of this.dataStreams.values()) stream.lastAtMs = now;
