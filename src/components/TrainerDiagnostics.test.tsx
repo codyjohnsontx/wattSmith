@@ -63,6 +63,24 @@ describe("TrainerDiagnostics step 8", () => {
     expect(screen.getByText("8. Unplug and reconnect").closest("li")).toHaveTextContent("Fail");
   });
 
+  it("keeps the Reconnect button after a Reconnect press that fails", async () => {
+    vi.useFakeTimers();
+    render(<TrainerDiagnostics fake />);
+    fireEvent.click(screen.getByRole("button", { name: "Connect trainer" }));
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Unplug simulated trainer" }));
+    await advance(61_000);
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await advance(11_000);
+    expect(screen.getByText(/Could not reconnect/)).toBeInTheDocument();
+    expect(screen.getByText("Gave up reconnecting after 60 s.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Plug it back in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await advance(3000);
+    expect(screen.getByText(/Reconnected to .* without the chooser/)).toBeInTheDocument();
+    expect(screen.queryByText("Gave up reconnecting after 60 s.")).not.toBeInTheDocument();
+  });
+
   it("does not ask for a target after the rider disconnects while reconnecting and connects again", async () => {
     vi.useFakeTimers();
     render(<TrainerDiagnostics fake />);
