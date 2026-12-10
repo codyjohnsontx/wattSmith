@@ -58,4 +58,25 @@ describe("TrainerDiagnostics step 8", () => {
     expect(row).toHaveTextContent("The automatic reconnect gave up after 60 s.");
     expect(row).not.toHaveTextContent("Set a target");
   });
+
+  it("does not ask for a target after the rider disconnects while reconnecting and connects again", async () => {
+    vi.useFakeTimers();
+    render(<TrainerDiagnostics fake />);
+    fireEvent.click(screen.getByRole("button", { name: "Connect trainer" }));
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Set 150 W" }));
+    await advance(3000);
+    fireEvent.click(screen.getByRole("button", { name: "Unplug simulated trainer" }));
+    await advance(2000);
+    expect(screen.getByText(/the link dropped/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect trainer" }));
+    await advance(500);
+    fireEvent.click(screen.getByRole("button", { name: "Plug it back in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect trainer" }));
+    await advance(3000);
+    const row = screen.getByText("8. Unplug and reconnect").closest("li")!;
+    expect(row).toHaveTextContent("This connection was not an automatic reconnect.");
+    expect(row).not.toHaveTextContent("Set a target");
+    expect(row).not.toHaveTextContent("without the chooser");
+  });
 });

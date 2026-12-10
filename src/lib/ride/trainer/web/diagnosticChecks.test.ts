@@ -31,6 +31,7 @@ const diagnostics: TrainerDiagnostics = {
   controlState: "granted",
   reconnectCount: 0,
   postReconnectTarget: null,
+  awaitingPostReconnectTarget: false,
   targetWatts: null,
   targetResult: null,
   retryOnPedaling: false,
@@ -262,7 +263,7 @@ describe("evaluateChecks", () => {
 
   it("tracks the reconnect step", () => {
     expect(step({ ...base, trainerStatus: "reconnecting" }, 8).state).toBe("waiting");
-    const recovered = { ...base, diagnostics: { ...diagnostics, reconnectCount: 1 }, lastReconnectMs: 12_400 };
+    const recovered = { ...base, diagnostics: { ...diagnostics, reconnectCount: 1, awaitingPostReconnectTarget: true }, lastReconnectMs: 12_400 };
     expect(step(recovered, 8)).toEqual({
       step: 8,
       title: "Unplug and reconnect",
@@ -299,7 +300,12 @@ describe("checklist rows prove what they claim", () => {
   });
 
   it("step 8 needs a successful target after the reconnect", () => {
-    const reconnected = { ...base, diagnostics: { ...diagnostics, reconnectCount: 1 }, lastReconnectMs: 12_400, targetTests: [] };
+    const reconnected = {
+      ...base,
+      diagnostics: { ...diagnostics, reconnectCount: 1, awaitingPostReconnectTarget: true },
+      lastReconnectMs: 12_400,
+      targetTests: [],
+    };
     expect(step(reconnected, 8).state).toBe("waiting");
     expect(step(reconnected, 8).detail).toContain("Set a target");
     const refused = {
@@ -318,6 +324,10 @@ describe("checklist rows prove what they claim", () => {
       },
     };
     expect(step(proven, 8)).toMatchObject({ state: "pass", detail: expect.stringContaining("150 W accepted after reconnecting") });
+    const chooserConnect = { ...base, diagnostics: { ...diagnostics, reconnectCount: 1 } };
+    expect(step(chooserConnect, 8).state).toBe("manual");
+    expect(step(chooserConnect, 8).detail).not.toContain("Set a target");
+    expect(step(chooserConnect, 8).detail).not.toContain("without the chooser");
     const manualAfterGiveUp = { ...proven, trainerStatus: "connected" as const, gaveUp: true };
     expect(step(manualAfterGiveUp, 8).state).toBe("fail");
     expect(step(manualAfterGiveUp, 8).detail).not.toContain("Set a target");

@@ -76,6 +76,9 @@ export interface TrainerDiagnostics {
   // The first target result after the latest reconnect: proof that control
   // came back, not just the link. Null until a target is attempted.
   postReconnectTarget: { watts: number; result: TargetPowerResult } | null;
+  // True from an automatic reconnect until a target is accepted on it: only
+  // then does a target count as postReconnectTarget.
+  awaitingPostReconnectTarget: boolean;
   // The latest target, written or remembered while ERG is off.
   targetWatts: number | null;
   // The trainer's answer to the latest write of the current target on this
@@ -140,6 +143,7 @@ const emptyDiagnostics = (): TrainerDiagnostics => ({
   controlState: "none",
   reconnectCount: 0,
   postReconnectTarget: null,
+  awaitingPostReconnectTarget: false,
   targetWatts: null,
   targetResult: null,
   retryOnPedaling: false,
@@ -248,6 +252,7 @@ export class WebBluetoothTrainer implements Trainer {
       ...this.info,
       reconnectCount: this.link.reconnectCount,
       postReconnectTarget: this.postReconnectTarget,
+      awaitingPostReconnectTarget: this.awaitingPostReconnectTarget,
       targetWatts: this.lastTargetWatts,
       targetResult: this.targetResult,
       retryOnPedaling: this.retryWhenPedaling !== null,

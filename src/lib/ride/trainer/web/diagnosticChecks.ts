@@ -472,6 +472,14 @@ function evaluateReconnect(s: DiagnosticSnapshot): CheckResult {
     s.lastReconnectMs !== null ? `, last in ${(s.lastReconnectMs / 1000).toFixed(1)} s` : ""
   }`;
   const target = d.postReconnectTarget;
+  if (!target && !d.awaitingPostReconnectTarget) {
+    return {
+      step: 8,
+      title,
+      state: "manual",
+      detail: "This connection was not an automatic reconnect. Set 150 W, then unplug the trainer for 10 s and let it come back by itself.",
+    };
+  }
   if (!target) {
     return { step: 8, title, state: "waiting", detail: `${recovered}. Set a target to prove control came back too.` };
   }
