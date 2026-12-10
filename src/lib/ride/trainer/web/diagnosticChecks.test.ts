@@ -49,6 +49,7 @@ const base: DiagnosticSnapshot = {
   liveProof: null,
   sessionId: 0,
   gaveUp: false,
+  ergOn: true,
   lastReconnectMs: null,
   controlLostEvents: 0,
   machineStatusEvents: 0,
@@ -328,6 +329,10 @@ describe("checklist rows prove what they claim", () => {
     expect(step(chooserConnect, 8).state).toBe("manual");
     expect(step(chooserConnect, 8).detail).not.toContain("Set a target");
     expect(step(chooserConnect, 8).detail).not.toContain("without the chooser");
+    const ergOff = { ...reconnected, ergOn: false, diagnostics: { ...reconnected.diagnostics, targetWatts: 150 } };
+    expect(step(ergOff, 8).state).toBe("waiting");
+    expect(step(ergOff, 8).detail).toContain("Turn ERG on");
+    expect(step(ergOff, 8).detail).not.toContain("Set a target");
     const manualAfterGiveUp = { ...proven, trainerStatus: "connected" as const, gaveUp: true };
     expect(step(manualAfterGiveUp, 8).state).toBe("fail");
     expect(step(manualAfterGiveUp, 8).detail).not.toContain("Set a target");

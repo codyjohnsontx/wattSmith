@@ -176,6 +176,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const [heartRateName, setHeartRateName] = useState<string | null>(null);
   const [targetTests, setTargetTests] = useState<TargetTest[]>([]);
   const [gaveUp, setGaveUp] = useState(false);
+  const [gaveUpBanner, setGaveUpBanner] = useState(false);
   const [lastReconnectMs, setLastReconnectMs] = useState<number | null>(null);
   const [controlLostEvents, setControlLostEvents] = useState(0);
   const [machineStatusEvents, setMachineStatusEvents] = useState(0);
@@ -299,13 +300,19 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
           if (status === "reconnecting") {
             reconnectStartedAt.current = now;
             setGaveUp(false);
+            setGaveUpBanner(false);
+          } else if (status === "connecting") {
+            setGaveUpBanner(false);
           } else if (status === "connected" && reconnectStartedAt.current !== null) {
             setLastReconnectMs(now - reconnectStartedAt.current);
             reconnectStartedAt.current = null;
           }
         }),
         trainer.on("disconnect", ({ reason }) => {
-          if (reason === "link lost") setGaveUp(true);
+          if (reason === "link lost") {
+            setGaveUp(true);
+            setGaveUpBanner(true);
+          }
           reconnectStartedAt.current = null;
         }),
         trainer.on("diagnostic", (event) => {
@@ -531,6 +538,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     liveProof,
     sessionId,
     gaveUp,
+    ergOn: ergActive,
     lastReconnectMs,
     controlLostEvents,
     machineStatusEvents,
@@ -614,7 +622,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
           Reconnecting to {deviceName}: the link dropped. Power the trainer back on; the page reconnects by itself for 60 s.
         </div>
       ) : null}
-      {gaveUp && trainerStatus === "disconnected" ? (
+      {gaveUpBanner ? (
         <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-rose-400/40 bg-rose-400/10 p-3 text-sm text-rose-100">
           <span className="font-semibold">Gave up reconnecting after 60 s.</span>
           <button type="button" className={buttonClass} onClick={() => void reconnectTrainer()}>

@@ -82,6 +82,7 @@ export interface DiagnosticSnapshot {
   // The current connection session (see TargetTest.sessionId).
   sessionId: number;
   gaveUp: boolean;
+  ergOn: boolean;
   lastReconnectMs: number | null;
   controlLostEvents: number;
   machineStatusEvents: number;
@@ -479,6 +480,10 @@ function evaluateReconnect(s: DiagnosticSnapshot): CheckResult {
       state: "manual",
       detail: "This connection was not an automatic reconnect. Set 150 W, then unplug the trainer for 10 s and let it come back by itself.",
     };
+  }
+  if (!target && !s.ergOn) {
+    const send = d.targetWatts === null ? "set a target" : `send ${d.targetWatts} W`;
+    return { step: 8, title, state: "waiting", detail: `${recovered}. Turn ERG on and ${send} to prove control came back too.` };
   }
   if (!target) {
     return { step: 8, title, state: "waiting", detail: `${recovered}. Set a target to prove control came back too.` };

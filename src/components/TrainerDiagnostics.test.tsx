@@ -57,6 +57,10 @@ describe("TrainerDiagnostics step 8", () => {
     expect(row).toHaveTextContent("Fail");
     expect(row).toHaveTextContent("The automatic reconnect gave up after 60 s.");
     expect(row).not.toHaveTextContent("Set a target");
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect trainer" }));
+    await advance(500);
+    expect(screen.queryByText("Gave up reconnecting after 60 s.")).not.toBeInTheDocument();
+    expect(screen.getByText("8. Unplug and reconnect").closest("li")).toHaveTextContent("Fail");
   });
 
   it("does not ask for a target after the rider disconnects while reconnecting and connects again", async () => {
