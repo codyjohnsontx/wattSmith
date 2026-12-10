@@ -2,7 +2,7 @@
 
 Wattsmith is being built to control a smart trainer (the target is a Wahoo KICKR CORE) from the browser over Web Bluetooth and to ride structured workouts on it. This file is the living checklist for that work: which checks exist, which pull request brings each one, and what a real trainer has actually done.
 
-**Current status: nothing is hardware-verified yet.** The results matrix below is empty until the owner runs the script on a KICKR CORE. Do not read any step as passing until its row says so.
+**Current status: only connecting and device discovery are hardware-verified.** The first KICKR CORE run passed steps 1-3 (connect, services, power range); live data, ERG control and reconnect (steps 4-10) are not verified yet. Do not read any step as passing until its row in the [results matrix](#results-matrix) says so.
 
 | Piece | Status |
 | --- | --- |
