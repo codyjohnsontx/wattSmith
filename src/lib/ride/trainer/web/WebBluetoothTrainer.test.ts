@@ -196,13 +196,13 @@ describe("WebBluetoothTrainer targets", () => {
     device.cadenceRpm = 0;
     await run(clock, 1000);
     expect(await drive(clock, trainer.setTargetPower(200))).toEqual({ status: "rejected", reason: "operationFailed" });
-    expect(trainer.diagnostics.targetResult).toEqual({ status: "rejected", reason: "operationFailed" });
+    expect(trainer.diagnostics).toMatchObject({ targetResult: { status: "rejected", reason: "operationFailed" }, retryOnPedaling: true });
     device.cadenceRpm = 90;
     await run(clock, 2000);
     expect(device.targetWatts).toBe(200);
     expect(logs()).toContain("Pedaling again: re-sending 200 W.");
     // The trainer's own re-send is what the page reports, not the first refusal.
-    expect(trainer.diagnostics.targetResult).toEqual({ status: "applied", watts: 200, clamped: false });
+    expect(trainer.diagnostics).toMatchObject({ targetResult: { status: "applied", watts: 200, clamped: false }, retryOnPedaling: false });
   });
 
   it("remembers the target while ERG is off and sends a flat road instead", async () => {
@@ -363,6 +363,8 @@ describe("WebBluetoothTrainer review reproductions", () => {
     const sentAtMs = clock.now();
     const first = trainer.setTargetPower(150);
     await settle();
+    // Sent, not answered: nothing says the trainer holds it yet.
+    expect(trainer.diagnostics).toMatchObject({ targetWatts: 150, targetResult: null });
     const second = trainer.setTargetPower(200);
     const third = trainer.setTargetPower(250);
     const firstResult = await drive(clock, first);

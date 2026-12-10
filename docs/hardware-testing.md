@@ -53,14 +53,14 @@ Automated tests share one reading of the specifications with the code under test
 
 ### Steps 1-10: diagnostics page (`/ride/devices`)
 
-Brought by [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) (in review), which merges only after these steps pass. Check out its branch (`fm/ws-pr4-bluetooth`), run `npm run dev`, and open `http://localhost:3000/ride/devices` (sign in first). Run these steps and the [byte capture](#byte-capture) there before it merges. Each step has a matching row in the page's **Hardware test script** panel that turns **Pass**, **Fail** or **Waiting** on its own. Steps marked **Observe** need your eyes and a note in the results. The **Next** banner at the top names the first step that has not passed and what to do for it; press **Mark step N done** after an Observe step, or **Skip step N** to move past one you cannot run (the checklist row itself does not change). The **Trainer mode** line above the live data says what the trainer is doing with resistance: until you press a Set button it reads **No target set**, which means the trainer uses its own resistance and power follows your effort, not ERG. If the trainer refuses a target (a KICKR does while the flywheel is stopped), it reads **N W requested, not accepted** with the reason until the trainer takes it: a target refused at a standstill is sent again once you pedal, and a target is sent again after a reconnect or when control comes back. To try the page without a trainer, open `/ride/devices?device=fake`: a simulated FTMS trainer with **Unplug simulated trainer** and **Another app takes control** buttons.
+Brought by [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) (in review), which merges only after these steps pass. Check out its branch (`fm/ws-pr4-bluetooth`), run `npm run dev`, and open `http://localhost:3000/ride/devices` (sign in first). Run these steps and the [byte capture](#byte-capture) there before it merges. Each step has a matching row in the page's **Hardware test script** panel that turns **Pass**, **Fail** or **Waiting** on its own. Steps marked **Observe** need your eyes and a note in the results. The **Next** banner at the top names the first step that has not passed and what to do for it; press **Mark step N done** after an Observe step, or **Skip step N** to move past one you cannot run (the checklist row itself does not change). The **Trainer mode** line above the live data says what the trainer is doing with resistance: until you press a Set button it reads **No target set**, which means the trainer uses its own resistance and power follows your effort, not ERG. While a target waits for the trainer's answer it reads **N W sent, waiting for the trainer**. If the trainer refuses a target, it reads **N W requested, not accepted** with the reason. A KICKR refuses targets while the flywheel is stopped; such a target is sent again once you pedal, and the line says so. Any other refusal needs another Set press. The page also re-sends the target after a reconnect, after ERG is turned back on, and when control comes back. To try the page without a trainer, open `/ride/devices?device=fake`: a simulated FTMS trainer with **Unplug simulated trainer** and **Another app takes control** buttons.
 
 | # | Do this | Pass looks like |
 | --- | --- | --- |
 | 1 | Press **Connect trainer** and pick the KICKR in the chooser. Note the name shown, and whether it appears once or twice. | Row 1 passes and the status pill says **connected**. |
 | 2 | Look at **Services and characteristics**. | Row 2 passes: Fitness Machine (0x1826) and Cycling Power (0x1818) found. Note whether the Wahoo characteristic `a026e005` is present. |
 | 3 | Check the **Devices** panel (firmware, power range, control). | Row 3 passes: power, cadence and power target supported, and a power range (expected about 0-2000 W). Write down the range. |
-| 4 | Pedal at a steady cadence. | Row 4 passes: power and cadence from Indoor Bike Data above zero in every notification of a 3 s window that carries them (0 W at 0 rpm at rest only waits), at 0.8 updates a second or more over the page's 5 s window (nominally once a second; the rate is judged once data has flowed for 5 s after connecting or after a gap of over 2 s, and reads **measuring** until then), and the Cycling Power average within 5 W or 3% of the Indoor Bike Data average (whichever is larger), both averaged over 3 s. Once passed, the row stays passed after you stop pedaling; a later failing window still shows as a fail. A trainer without Cycling Power fails this row. |
+| 4 | Pedal at a steady cadence. | Row 4 passes: power and cadence from Indoor Bike Data above zero in every notification of a 3 s window that carries them (0 W at 0 rpm at rest only waits), at 0.8 updates a second or more over the page's 5 s window (nominally once a second; the rate is judged once data has flowed for 5 s after connecting, and reads **measuring** until then), and the Cycling Power average within 5 W or 3% of the Indoor Bike Data average (whichever is larger), both averaged over 3 s. Once passed, the row stays passed after you stop pedaling; a later failing window still shows as a fail. A trainer without Cycling Power fails this row. |
 | 5 | Keep a steady cadence. Press **Set 150 W**, wait for it to settle, then **Set 250 W**. Then try **Set 100 W** and **Set 30 W**. | Row 5 passes when a 150 W press settles and a later 250 W press settles, on the same connection: 250 W first does not count. Both required targets, 150 W and 250 W, must answer within 1 s (a slower answer still applies the target but fails the row; no answer within 5 s rebuilds the link) and power must settle inside 5% of the target and hold there for 2 s (the page judges within 6 s; expect about 3 s). The 100 W and 30 W presses do not affect row 5: they are observations for recording the floor. Copy the response time, settle time and overshoot from the ERG control table. Record the lowest target the trainer can hold at your cadence. |
 | 6 | At 150 W, stop pedaling for 15 s, then pedal again. | **Observe**: does resistance come back at 150 W without pressing anything? If the trainer answered "operation failed" while stopped, the log shows "Pedaling again: re-sending 150 W." |
 | 7 | Stop pedaling and wait 60 s. | **Observe**: does the link stay connected? Row 7 counts Fitness Machine Status events. The page expects the trainer to keep notifying: after 3 s without data it restarts notifications and after 10 s it rebuilds the link. If the log shows that loop while you are stopped, write it down: the KICKR goes quiet when idle. |
@@ -95,7 +95,7 @@ Until step 15 has a download button, the golden file `docs/ride-fixtures/wattsmi
 
 ### Byte capture
 
-Brought by [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) (in review). During steps 4 and 5, press **Record 30 s** in the **Byte capture** card under the live data (or **Record 30 s of raw bytes** in row 4 or 5) on the diagnostics page, served from the same branch as above. Pedal and set a target or two while it records. The page downloads `kickr-core-<firmware>.json`. Commit it under `src/lib/ride/trainer/web/fixtures/` unchanged: the codec tests then decode every real notification in CI from then on.
+Brought by [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) (in review). During steps 4 and 5, press **Record 30 s** in the **Byte capture** card under the live data on the diagnostics page, served from the same branch as above. Pedal and set a target or two while it records. The page downloads `kickr-core-<firmware>.json`. Commit it under `src/lib/ride/trainer/web/fixtures/` unchanged: the codec tests then decode every real notification in CI from then on.
 
 ## Results Matrix
 
@@ -103,26 +103,26 @@ Legend: ✅ Pass · ❌ Fail · ⚠️ Partial (works with caveats, note them) �
 
 | Field | Value |
 | --- | --- |
-| Date tested | _not yet run_ |
-| Wattsmith commit | |
-| KICKR CORE firmware | |
-| Chrome version | |
-| macOS version | |
-| Heart rate strap | |
-| Tester | |
+| Date tested | 2026-12-09 (first run; a re-run is planned for 2026-12-10) |
+| Wattsmith commit | Branch `fm/ws-pr4-bluetooth`, before the fixes for this run |
+| KICKR CORE firmware | 1.5.36 |
+| Chrome version | Chrome on macOS (version not recorded) |
+| macOS version | Not recorded |
+| Heart rate strap | Not tested |
+| Tester | Owner |
 
 | # | Step | Brought by | Result | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Connect trainer | Pull request 20 (in review) | ⬜ | |
-| 2 | Services found (FTMS, Cycling Power, Wahoo characteristic) | Pull request 20 (in review) | ⬜ | |
-| 3 | Feature flags and supported power range | Pull request 20 (in review) | ⬜ | Range: |
-| 4 | Live power and cadence, Indoor Bike Data vs Cycling Power | Pull request 20 (in review) | ⬜ | |
-| 5 | ERG targets 150 W then 250 W; 100 W and 30 W floor | Pull request 20 (in review) | ⬜ | Settle times: / Lowest target: |
-| 6 | Target held after 15 s stopped | Pull request 20 (in review) | ⬜ | |
-| 7 | 60 s idle: link and status events | Pull request 20 (in review) | ⬜ | |
-| 8 | Reconnect after power loss; chooser after reload | Pull request 20 (in review) | ⬜ | |
-| 9 | Heart rate connect and reconnect | Pull request 20 (in review) | ⬜ | |
-| 10 | Wahoo app alongside; control lost; firmware version | Pull request 20 (in review) | ⬜ | Firmware: |
+| 1 | Connect trainer | Pull request 20 (in review) | ✅ | Connected right away. |
+| 2 | Services found (FTMS, Cycling Power, Wahoo characteristic) | Pull request 20 (in review) | ✅ | Fitness Machine, Cycling Power and the Wahoo characteristic `a026e005` present. The Cycling Power Feature came back as 2 bytes. |
+| 3 | Feature flags and supported power range | Pull request 20 (in review) | ✅ | Range: 0-2000 W in 1 W steps. Control granted. |
+| 4 | Live power and cadence, Indoor Bike Data vs Cycling Power | Pull request 20 (in review) | ⬜ | Not a valid result: the page then passed this row at rest (0 W at 0 rpm), which is fixed since. |
+| 5 | ERG targets 150 W then 250 W; 100 W and 30 W floor | Pull request 20 (in review) | ⬜ | Untested: no target was set (Set was never pressed), so ERG was not exercised. Not a control failure. Settle times: / Lowest target: |
+| 6 | Target held after 15 s stopped | Pull request 20 (in review) | ⬜ | Not run. |
+| 7 | 60 s idle: link and status events | Pull request 20 (in review) | ⬜ | Not run. |
+| 8 | Reconnect after power loss; chooser after reload | Pull request 20 (in review) | ⬜ | Not run. |
+| 9 | Heart rate connect and reconnect | Pull request 20 (in review) | ⬜ | Not run. |
+| 10 | Wahoo app alongside; control lost; firmware version | Pull request 20 (in review) | ⬜ | Not run. Firmware: 1.5.36 (from the page). |
 | 11 | 20-minute workout follows every boundary | Ride page (planned) | ⬜ | |
 | 12 | Pause and resume | Ride page (planned) | ⬜ | |
 | 13 | Skip and back | Ride page (planned) | ⬜ | |

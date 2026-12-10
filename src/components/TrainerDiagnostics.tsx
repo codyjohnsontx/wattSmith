@@ -108,7 +108,6 @@ const modeStyles: Record<TrainerMode["tone"], string> = {
   active: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100",
 };
 
-const linkButtonClass = "font-semibold text-cyan-200 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
 const cardClass = "rounded-xl border border-slate-800 bg-slate-900/80 p-4";
 const headingClass = "text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300";
 
@@ -187,7 +186,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const [captureEndsAt, setCaptureEndsAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(0);
   const [fakePoweredOn, setFakePoweredOn] = useState(true);
-  const [targetWatts, setTargetWatts] = useState<number | null>(null);
   const [ergActive, setErgActive] = useState(true);
   const [liveProof, setLiveProof] = useState<LiveDataProof | null>(null);
   // Steps the rider marked done or skipped in the next-step banner.
@@ -364,7 +362,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
       trainerRef.current = trainer;
       attachTrainer(trainer);
       setTargetTests([]);
-      setTargetWatts(null);
       setLiveProof(null);
       setAcknowledged(new Set());
       setDiagnostics(null);
@@ -449,7 +446,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     if (!trainer || !Number.isFinite(watts)) return;
     if (!trainer.ergOn) {
       await trainer.setTargetPower(watts);
-      setTargetWatts(trainer.targetWatts);
       addLog("page", "info", `ERG is off: ${trainer.targetWatts} W is remembered and sent when ERG is turned on.`);
       return;
     }
@@ -457,7 +453,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     setTargetTests((tests) => [...tests, newTargetTest(watts, sentAtMs, sessionRef.current)]);
     const result = await trainer.setTargetPower(watts);
     const latencyMs = browserClock.now() - sentAtMs;
-    setTargetWatts(trainer.targetWatts);
     setTargetTests((tests) => tests.map((t) => (t.sentAtMs === sentAtMs ? { ...t, result, latencyMs } : t)));
   }
 
@@ -555,6 +550,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     canControl && (diagnostics.controlPath === "wahoo" || diagnostics.controlState === "granted");
   const controlBlocked = connected && (diagnostics?.controlState === "lost" || diagnostics?.controlState === "denied");
   const latestTarget = targetTests.at(-1);
+  const targetWatts = diagnostics?.targetWatts ?? null;
   const powerGap =
     indoorBikeData?.averagePowerWatts !== undefined && cyclingPower?.averagePowerWatts !== undefined
       ? Math.round(Math.abs(indoorBikeData.averagePowerWatts - cyclingPower.averagePowerWatts))
@@ -566,6 +562,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     ergOn: ergActive,
     targetWatts,
     targetResult: diagnostics?.targetResult ?? null,
+    retryOnPedaling: diagnostics?.retryOnPedaling ?? false,
   });
   const recording = captureEndsAt !== null;
   const recordLabel = recording ? `Recording... ${Math.max(0, Math.ceil((captureEndsAt - nowMs) / 1000))} s` : "Record 30 s";
@@ -885,14 +882,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
                       {check.step}. {check.title}
                     </p>
                     <p className="mt-0.5 break-words text-sm text-slate-400">{check.detail}</p>
-                    {check.step === 4 || check.step === 5 ? (
-                      // Buttons inherit their font (globals.css), so the size is set here.
-                      <p className="mt-1 text-xs">
-                        <button type="button" className={linkButtonClass} disabled={!connected || recording} onClick={startCapture}>
-                          {recording ? recordLabel : "Record 30 s of raw bytes"}
-                        </button>
-                      </p>
-                    ) : null}
                   </div>
                 </li>
               ))}

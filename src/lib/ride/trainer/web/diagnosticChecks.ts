@@ -38,7 +38,7 @@ export interface LiveReading {
   powerWatts?: number;
   cadenceRpm?: number;
   // Notifications per second over the last RATE_WINDOW_MS; undefined until
-  // the current run of notifications spans that window.
+  // this connection's notifications span that window.
   rateHz?: number;
   // Mean power over the last AGREEMENT_WINDOW_MS.
   averagePowerWatts?: number;
@@ -56,8 +56,7 @@ export interface PowerSample {
 }
 
 // A characteristic's notifications in the last RATE_WINDOW_MS, and when the
-// current run of them began: the first notification on this connection or
-// after a gap longer than FRESH_MS.
+// first one on this connection arrived.
 export interface RecentHistory {
   sinceMs: number;
   samples: PowerSample[];
@@ -113,10 +112,8 @@ export function addRecentSample(
   history: RecentHistory | null,
   sample: PowerSample,
 ): Omit<LiveReading, "atMs" | "powerWatts" | "cadenceRpm"> & { history: RecentHistory } {
-  const previous = history?.samples.at(-1);
-  const continuous = history !== null && previous !== undefined && sample.atMs - previous.atMs <= FRESH_MS;
-  const sinceMs = continuous ? history.sinceMs : sample.atMs;
-  const samples = [...(continuous ? history.samples : []).filter((h) => sample.atMs - h.atMs < RATE_WINDOW_MS), sample];
+  const sinceMs = history?.sinceMs ?? sample.atMs;
+  const samples = [...(history?.samples ?? []).filter((h) => sample.atMs - h.atMs < RATE_WINDOW_MS), sample];
   const window = samples.filter((h) => sample.atMs - h.atMs < AGREEMENT_WINDOW_MS);
   const powers = window.flatMap((h) => (h.powerWatts !== undefined ? [h.powerWatts] : []));
   const cadences = window.flatMap((h) => (h.cadenceRpm !== undefined ? [h.cadenceRpm] : []));
@@ -338,8 +335,10 @@ export interface TrainerModeInput {
   controlState: TrainerDiagnostics["controlState"] | null;
   ergOn: boolean;
   targetWatts: number | null;
-  // The trainer's answer to its latest write of targetWatts.
+  // The trainer's answer to its latest write of targetWatts; null while it
+  // waits for one.
   targetResult: TargetPowerResult | null;
+  retryOnPedaling: boolean;
 }
 
 export interface TrainerMode {
@@ -374,11 +373,19 @@ export function describeTrainerMode(m: TrainerModeInput): TrainerMode {
       tone: "warn",
     };
   }
-  if (m.targetResult && m.targetResult.status !== "applied") {
+  if (m.targetResult === null) {
+    return {
+      label: `${m.targetWatts} W sent, waiting for the trainer`,
+      detail: "Power follows your effort until the trainer accepts the target.",
+      tone: "warn",
+    };
+  }
+  if (m.targetResult.status !== "applied") {
     const reason = m.targetResult.status === "rejected" ? m.targetResult.reason : m.targetResult.status;
+    const next = m.retryOnPedaling ? "It is sent again once you pedal." : "Press Set again.";
     return {
       label: `${m.targetWatts} W requested, not accepted: ${reason}`,
-      detail: "The trainer is not holding this target, so power follows your effort. Pedal; the target is sent again, or press Set again.",
+      detail: `The trainer is not holding this target, so power follows your effort. ${next}`,
       tone: "warn",
     };
   }

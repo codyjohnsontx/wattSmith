@@ -31,7 +31,9 @@ const diagnostics: TrainerDiagnostics = {
   controlState: "granted",
   reconnectCount: 0,
   postReconnectTarget: null,
+  targetWatts: null,
   targetResult: null,
+  retryOnPedaling: false,
 };
 
 const base: DiagnosticSnapshot = {
@@ -159,23 +161,24 @@ describe("evaluateChecks", () => {
     expect(addRecentSample(history, { atMs: 9000 }).averagePowerWatts).toBeUndefined();
   });
 
-  it("measures the rate only once a run of notifications spans 5 s, as after the step 8 reconnect", () => {
-    // A healthy 1 Hz trainer right after connecting (or reconnecting): one
-    // notification is not 0.2 updates/s.
-    const feed = (history: RecentHistory | null, times: number[]) => {
-      let summary: ReturnType<typeof addRecentSample> | undefined;
-      for (const atMs of times) {
-        summary = addRecentSample(history, { atMs, powerWatts: 150, cadenceRpm: 90 });
-        history = summary.history;
-      }
-      return summary!;
-    };
+  const feed = (history: RecentHistory | null, times: number[]) => {
+    let summary: ReturnType<typeof addRecentSample> | undefined;
+    for (const atMs of times) {
+      summary = addRecentSample(history, { atMs, powerWatts: 150, cadenceRpm: 90 });
+      history = summary.history;
+    }
+    return summary!;
+  };
+
+  it("measures the rate only once a connection's notifications span 5 s, as after the step 8 reconnect", () => {
+    // A healthy 1 Hz trainer right after connecting (the page starts a new
+    // history on every connect): one notification is not 0.2 updates/s.
     expect(feed(null, [0]).rateHz).toBeUndefined();
     expect(feed(null, [0, 1000, 2000, 3000, 4000]).rateHz).toBeUndefined();
     expect(feed(null, [0, 1000, 2000, 3000, 4000, 5000]).rateHz).toBe(1);
-    // After 10 s without data the stream starts a new run.
+    // A gap on the same connection counts against the rate.
     const before = feed(null, [0, 1000, 2000, 3000, 4000, 5000]).history;
-    expect(feed(before, [15_000]).rateHz).toBeUndefined();
+    expect(feed(before, [15_000]).rateHz).toBeCloseTo(0.2);
     // A trainer at one notification every 2 s, under the 0.8 minimum.
     expect(feed(null, [0, 2000, 4000, 6000]).rateHz).toBeCloseTo(0.6);
 
@@ -183,6 +186,17 @@ describe("evaluateChecks", () => {
     expect(step({ ...base, indoorBikeData: warmingUp }, 4)).toMatchObject({ state: "waiting", detail: expect.stringContaining("measuring updates/s") });
     const proof = nextLiveProof(base);
     expect(step({ ...base, nowMs: 130_000, liveProof: proof, indoorBikeData: { ...warmingUp, atMs: 129_500 }, cyclingPower: { ...base.cyclingPower!, atMs: 129_600 } }, 4).state).toBe("pass");
+  });
+
+  it("fails step 4 on a 0.4 Hz Indoor Bike Data stream, even after an earlier pass", () => {
+    // One notification every 2.5 s: under the documented 0.8 updates/s minimum.
+    const times = Array.from({ length: 6 }, (_, i) => 87_000 + i * 2500);
+    const slow = feed(null, times);
+    expect(slow.rateHz).toBeCloseTo(0.4);
+    const reading: LiveReading = { ...slow, atMs: 99_500, powerWatts: 150, cadenceRpm: 90 };
+    const snapshot = { ...base, indoorBikeData: reading };
+    expect(step(snapshot, 4)).toMatchObject({ state: "fail", detail: expect.stringContaining("under the 0.8 updates/s minimum") });
+    expect(step({ ...snapshot, liveProof: nextLiveProof(base) }, 4).state).toBe("fail");
   });
 
   it("does not pass step 4 at rest, the KICKR CORE run of 2026-12-09", () => {
@@ -315,21 +329,22 @@ describe("checklist rows prove what they claim", () => {
 });
 
 describe("trainer mode", () => {
-  const connected: TrainerModeInput = { status: "connected", controlPath: "ftms", controlState: "granted", ergOn: true, targetWatts: null, targetResult: null };
+  const connected: TrainerModeInput = { status: "connected", controlPath: "ftms", controlState: "granted", ergOn: true, targetWatts: null, targetResult: null, retryOnPedaling: false };
+  const applied = (watts: number) => ({ status: "applied" as const, watts, clamped: false });
 
   it("says when no target is set, as in the KICKR CORE run of 2026-12-09", () => {
     expect(describeTrainerMode(connected)).toMatchObject({ label: "No target set", tone: "warn", detail: expect.stringContaining("Pedal first, then press Set 150 W") });
   });
 
   it("names ERG, simulation, missing control and read-only trainers", () => {
-    expect(describeTrainerMode({ ...connected, targetWatts: 150 })).toMatchObject({ label: "ERG 150 W", tone: "active" });
+    expect(describeTrainerMode({ ...connected, targetWatts: 150, targetResult: applied(150) })).toMatchObject({ label: "ERG 150 W", tone: "active" });
     expect(describeTrainerMode({ ...connected, ergOn: false, targetWatts: 150 })).toMatchObject({
       label: "Simulation, flat road (ERG off)",
       detail: expect.stringContaining("150 W is sent when ERG is turned on"),
     });
     expect(describeTrainerMode({ ...connected, controlState: "lost" })).toMatchObject({ label: "No control", detail: expect.stringContaining("Another app") });
     expect(describeTrainerMode({ ...connected, controlPath: "none" }).label).toBe("Read only");
-    expect(describeTrainerMode({ ...connected, controlPath: "wahoo", controlState: "none", targetWatts: 200 }).label).toBe("ERG 200 W");
+    expect(describeTrainerMode({ ...connected, controlPath: "wahoo", controlState: "none", targetWatts: 200, targetResult: applied(200) }).label).toBe("ERG 200 W");
     expect(describeTrainerMode({ ...connected, status: "reconnecting" }).label).toBe("Not connected");
   });
 
@@ -338,8 +353,12 @@ describe("trainer mode", () => {
     const refused = { ...connected, targetWatts: 150, targetResult: { status: "rejected" as const, reason: "operationFailed" as const } };
     expect(describeTrainerMode(refused)).toMatchObject({ label: "150 W requested, not accepted: operationFailed", tone: "warn" });
     expect(describeTrainerMode({ ...connected, targetWatts: 150, targetResult: { status: "timeout" } })).toMatchObject({ tone: "warn" });
-    const applied = { ...connected, targetWatts: 150, targetResult: { status: "applied" as const, watts: 150, clamped: false } };
-    expect(describeTrainerMode(applied)).toMatchObject({ label: "ERG 150 W", tone: "active" });
+    expect(describeTrainerMode(refused).detail).toContain("Press Set again.");
+    expect(describeTrainerMode({ ...refused, retryOnPedaling: true }).detail).toContain("It is sent again once you pedal.");
+  });
+
+  it("does not claim ERG while the trainer has not answered", () => {
+    expect(describeTrainerMode({ ...connected, targetWatts: 250 })).toMatchObject({ label: "250 W sent, waiting for the trainer", tone: "warn" });
   });
 });
 
