@@ -16,6 +16,8 @@ import type { DiagnosticEvent } from "./WebBluetoothTrainer";
 export interface HeartRateEvents {
   sample: TrainerSample & { timestampMs: number; rrIntervalsMs: number[]; sensorContact?: boolean };
   status: TrainerStatus;
+  // "link lost" when reconnection gives up, "requested" after disconnect().
+  disconnect: { reason: string };
   diagnostic: DiagnosticEvent;
 }
 
@@ -36,7 +38,7 @@ export class WebHeartRateMonitor {
         setup: (server) => this.setup(server),
         onStatus: (status) => this.emitter.emit("status", status),
         onLinkLost: () => this.teardown(),
-        onGaveUp: () => {},
+        onGaveUp: () => this.emitter.emit("disconnect", { reason: "link lost" }),
         log: (level, message) => this.log(level, message),
       },
       reconnect,
@@ -66,6 +68,7 @@ export class WebHeartRateMonitor {
   async disconnect(): Promise<void> {
     this.teardown();
     await this.link.disconnect();
+    this.emitter.emit("disconnect", { reason: "requested" });
   }
 
   private async setup(server: GattServer): Promise<void> {

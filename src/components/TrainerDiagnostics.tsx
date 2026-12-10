@@ -174,6 +174,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const captureRef = useRef<CaptureRecorder | null>(null);
   const recentRef = useRef<Record<string, PowerSample[]>>({});
   const reconnectStartedAt = useRef<number | null>(null);
+  const captureTimer = useRef<number | null>(null);
 
   useEffect(() => {
     showRawRef.current = showRaw;
@@ -229,20 +230,10 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
           cadenceRpm: data.cadenceRpm ?? previous?.cadenceRpm,
           ...recent,
         }));
-        if (data.powerWatts !== undefined) {
-          const power = data.powerWatts;
-          setTargetTests((tests) => (tests.length ? [...tests.slice(0, -1), trackTargetPower(tests.at(-1)!, power, atMs)] : tests));
-        }
       } else if (characteristic === "cyclingPowerMeasurement") {
         const data = event.decoded as CyclingPowerMeasurement;
         const recent = trackRecent(characteristic, { atMs, powerWatts: data.powerWatts });
         setCyclingPower({ atMs, powerWatts: data.powerWatts, cadenceRpm: event.derived?.cadenceRpm, ...recent });
-        // Without FTMS, Cycling Power is the only power source to judge targets by.
-        if (!trainerRef.current?.diagnostics.hasFtms) {
-          setTargetTests((tests) =>
-            tests.length ? [...tests.slice(0, -1), trackTargetPower(tests.at(-1)!, data.powerWatts, atMs)] : tests,
-          );
-        }
       } else if (characteristic === "fitnessMachineStatus") {
         setMachineStatusEvents((count) => count + 1);
         if ((event.decoded as FitnessMachineStatus).type === "controlPermissionLost") setControlLostEvents((count) => count + 1);
@@ -260,6 +251,13 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     (trainer: WebBluetoothTrainer) => {
       trainerUnsubscribe.current?.();
       const offs = [
+        // Targets are judged by the trainer's effective power, so source
+        // selection (Indoor Bike Data, or Cycling Power when it is absent or
+        // silent) lives in one place and no reading is counted twice.
+        trainer.on("sample", ({ power, timestampMs }) => {
+          if (power === undefined) return;
+          setTargetTests((tests) => (tests.length ? [...tests.slice(0, -1), trackTargetPower(tests.at(-1)!, power, timestampMs)] : tests));
+        }),
         trainer.on("status", (status) => {
           setTrainerStatus(status);
           if (status === "connected") setSessionId(++sessionRef.current);
@@ -292,6 +290,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   // Leave the hardware in a clean state when the page goes away.
   useEffect(
     () => () => {
+      if (captureTimer.current !== null) window.clearTimeout(captureTimer.current);
       trainerUnsubscribe.current?.();
       heartRateUnsubscribe.current?.();
       void trainerRef.current?.disconnect();
@@ -451,7 +450,9 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     captureRef.current = new CaptureRecorder(browserClock.now());
     setCaptureEndsAt(browserClock.now() + CAPTURE_MS);
     addLog("page", "info", "Recording 30 s of raw notifications. Pedal, and set a target or two.");
-    window.setTimeout(() => {
+    if (captureTimer.current !== null) window.clearTimeout(captureTimer.current);
+    captureTimer.current = window.setTimeout(() => {
+      captureTimer.current = null;
       const capture = captureRef.current;
       captureRef.current = null;
       setCaptureEndsAt(null);

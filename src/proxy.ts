@@ -20,7 +20,7 @@ const protectedRoutePrefixes = config.matcher.map((matcher) => matcher.replace("
 function matchesProtectedRoute(pathname: string, type: "api" | "page") {
   return protectedRoutePrefixes.some((prefix) => {
     const isApiRoute = prefix.startsWith("/api/");
-    return (type === "api" ? isApiRoute : !isApiRoute) && pathname.startsWith(prefix);
+    return (type === "api" ? isApiRoute : !isApiRoute) && (pathname === prefix || pathname.startsWith(`${prefix}/`));
   });
 }
 

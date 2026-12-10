@@ -88,4 +88,25 @@ describe("WebHeartRateMonitor", () => {
     expect(monitor.status).toBe("connected");
     expect(statuses).toEqual(["connecting", "connected", "reconnecting", "connected"]);
   });
+
+  it("reports a lost link when reconnection gives up, and a requested disconnect", async () => {
+    const clock = new ManualClock();
+    const strap = new FakeStrap();
+    const monitor = new WebHeartRateMonitor(strap, clock);
+    const reasons: string[] = [];
+    monitor.on("disconnect", ({ reason }) => reasons.push(reason));
+    await monitor.connect();
+    strap.poweredOn = false;
+    strap.drop();
+    for (let elapsed = 0; elapsed < 61_000; elapsed += 100) {
+      clock.advance(100);
+      await settle();
+    }
+    expect(monitor.status).toBe("disconnected");
+    expect(reasons).toEqual(["link lost"]);
+    strap.poweredOn = true;
+    await monitor.connect();
+    await monitor.disconnect();
+    expect(reasons).toEqual(["link lost", "requested"]);
+  });
 });
