@@ -41,11 +41,24 @@ export interface LiveReading {
   recentCount: number;
   // Mean power over the last AGREEMENT_WINDOW_MS.
   averagePowerWatts?: number;
+  // Lowest power and cadence over the last AGREEMENT_WINDOW_MS, and how many
+  // notifications that window holds: row 4 needs the rider pedaling throughout.
+  minPowerWatts?: number;
+  minCadenceRpm?: number;
+  windowCount?: number;
 }
 
 export interface PowerSample {
   atMs: number;
   powerWatts?: number;
+  cadenceRpm?: number;
+}
+
+// The first window in which row 4 passed, kept so the row stays passed after
+// the rider stops pedaling.
+export interface LiveDataProof {
+  atMs: number;
+  detail: string;
 }
 
 export interface DiagnosticSnapshot {
@@ -57,6 +70,7 @@ export interface DiagnosticSnapshot {
   cyclingPower: LiveReading | null;
   heartRate: { status: TrainerStatus; connectedAtMs: number | null; firstSampleAtMs: number | null; bpm: number | null } | null;
   targetTests: TargetTest[];
+  liveProof: LiveDataProof | null;
   // The current connection session (see TargetTest.sessionId).
   sessionId: number;
   gaveUp: boolean;
@@ -81,18 +95,38 @@ export const SETTLE_HOLD_MS = 2000;
 export const RESPONSE_LIMIT_MS = 1000;
 // The plan expects about 3 s; allow some margin before calling it a fail.
 export const SETTLE_LIMIT_MS = 6000;
+// Row 4 needs at least this many notifications in the agreement window, every
+// one with power and cadence above zero.
+export const PEDALING_MIN_SAMPLES = 2;
 
 // Adds one notification to a characteristic's recent history and summarizes it.
 export function addRecentSample(
   history: PowerSample[],
   sample: PowerSample,
-): { history: PowerSample[]; recentCount: number; averagePowerWatts?: number } {
+): Omit<LiveReading, "atMs" | "powerWatts" | "cadenceRpm"> & { history: PowerSample[] } {
   const recent = [...history.filter((h) => sample.atMs - h.atMs < RATE_WINDOW_MS), sample];
-  const powers = recent.flatMap((h) =>
-    h.powerWatts !== undefined && sample.atMs - h.atMs < AGREEMENT_WINDOW_MS ? [h.powerWatts] : [],
+  const window = recent.filter((h) => sample.atMs - h.atMs < AGREEMENT_WINDOW_MS);
+  const powers = window.flatMap((h) => (h.powerWatts !== undefined ? [h.powerWatts] : []));
+  const cadences = window.flatMap((h) => (h.cadenceRpm !== undefined ? [h.cadenceRpm] : []));
+  return {
+    history: recent,
+    recentCount: recent.length,
+    windowCount: window.length,
+    averagePowerWatts: powers.length ? powers.reduce((sum, w) => sum + w, 0) / powers.length : undefined,
+    minPowerWatts: powers.length ? Math.min(...powers) : undefined,
+    // Undefined unless every notification in the window carried cadence.
+    minCadenceRpm: cadences.length === window.length ? Math.min(...cadences) : undefined,
+  };
+}
+
+// Pedaling throughout the agreement window: enough notifications, and power
+// and cadence above zero in every one.
+export function isPedaling(reading: LiveReading): boolean {
+  return (
+    (reading.windowCount ?? 0) >= PEDALING_MIN_SAMPLES &&
+    (reading.minPowerWatts ?? 0) > 0 &&
+    (reading.minCadenceRpm ?? 0) > 0
   );
-  const averagePowerWatts = powers.length ? powers.reduce((sum, w) => sum + w, 0) / powers.length : undefined;
-  return { history: recent, recentCount: recent.length, averagePowerWatts };
 }
 
 export function newTargetTest(watts: number, sentAtMs: number, sessionId = 0): TargetTest {
@@ -198,22 +232,7 @@ export function evaluateChecks(s: DiagnosticSnapshot): CheckResult[] {
     });
   }
 
-  const ibd = s.indoorBikeData;
-  const cps = s.cyclingPower;
-  if (!connected) {
-    results.push({ step: 4, title: "Live power and cadence", state: "waiting", detail: "Connect, then pedal." });
-  } else if (!fresh(ibd, s.nowMs) || ibd?.powerWatts === undefined || ibd.cadenceRpm === undefined) {
-    results.push({ step: 4, title: "Live power and cadence", state: "waiting", detail: "Pedal: waiting for Indoor Bike Data with power and cadence." });
-  } else {
-    const rateHz = ibd.recentCount / (RATE_WINDOW_MS / 1000);
-    const agreement = powerAgreement(d, ibd, cps, s.nowMs);
-    results.push({
-      step: 4,
-      title: "Live power and cadence",
-      state: rateHz < 0.8 || agreement.state === "fail" ? "fail" : agreement.state,
-      detail: `${ibd.powerWatts} W at ${Math.round(ibd.cadenceRpm)} rpm, ${rateHz.toFixed(1)} updates/s; ${agreement.summary}`,
-    });
-  }
+  results.push(evaluateLiveDataWithProof(s));
 
   results.push(evaluateTargetOrder(s));
 
@@ -261,6 +280,115 @@ export function evaluateChecks(s: DiagnosticSnapshot): CheckResult[] {
   });
 
   return results;
+}
+
+// Step 4 right now, from the last few seconds only.
+export function evaluateLiveData(s: DiagnosticSnapshot): CheckResult {
+  const title = "Live power and cadence";
+  const ibd = s.indoorBikeData;
+  const cps = s.cyclingPower;
+  if (s.trainerStatus !== "connected") return { step: 4, title, state: "waiting", detail: "Connect, then pedal." };
+  if (!fresh(ibd, s.nowMs) || ibd?.powerWatts === undefined || ibd.cadenceRpm === undefined) {
+    return { step: 4, title, state: "waiting", detail: "Pedal: waiting for Indoor Bike Data with power and cadence." };
+  }
+  const rateHz = ibd.recentCount / (RATE_WINDOW_MS / 1000);
+  const now = `${ibd.powerWatts} W at ${Math.round(ibd.cadenceRpm)} rpm, ${rateHz.toFixed(1)} updates/s`;
+  if (rateHz < 0.8) return { step: 4, title, state: "fail", detail: `${now}; under the 0.8 updates/s minimum` };
+  if (!isPedaling(ibd)) {
+    return {
+      step: 4,
+      title,
+      state: "waiting",
+      detail: `${now}. Pedal: power and cadence must stay above zero for ${AGREEMENT_WINDOW_MS / 1000} s.`,
+    };
+  }
+  const agreement = powerAgreement(s.diagnostics, ibd, cps, s.nowMs);
+  return { step: 4, title, state: agreement.state, detail: `${now}; ${agreement.summary}` };
+}
+
+// Step 4 as the checklist shows it: a pass is kept once proven, so stopping
+// does not undo it, but a failing window still shows as a fail.
+function evaluateLiveDataWithProof(s: DiagnosticSnapshot): CheckResult {
+  const live = evaluateLiveData(s);
+  if (live.state !== "waiting" || !s.liveProof) return live;
+  return { ...live, state: "pass", detail: `Passed at ${(s.liveProof.atMs / 1000).toFixed(1)} s: ${s.liveProof.detail}` };
+}
+
+// The proof to keep after this snapshot: the first passing window wins.
+export function nextLiveProof(s: DiagnosticSnapshot): LiveDataProof | null {
+  if (s.liveProof) return s.liveProof;
+  const live = evaluateLiveData(s);
+  return live.state === "pass" ? { atMs: s.nowMs, detail: live.detail } : null;
+}
+
+// What the trainer is doing with resistance, in words.
+export interface TrainerModeInput {
+  status: TrainerStatus | null;
+  controlPath: TrainerDiagnostics["controlPath"] | null;
+  controlState: TrainerDiagnostics["controlState"] | null;
+  ergOn: boolean;
+  targetWatts: number | null;
+}
+
+export interface TrainerMode {
+  label: string;
+  detail: string;
+  tone: "idle" | "warn" | "active";
+}
+
+export function describeTrainerMode(m: TrainerModeInput): TrainerMode {
+  if (m.status !== "connected" || m.controlPath === null) {
+    return { label: "Not connected", detail: "Connect the trainer first.", tone: "idle" };
+  }
+  if (m.controlPath === "none") {
+    return { label: "Read only", detail: "The trainer has no control point: power and cadence only, no ERG.", tone: "warn" };
+  }
+  if (m.controlPath === "ftms" && m.controlState !== "granted") {
+    const why = m.controlState === "lost" || m.controlState === "denied" ? "Another app has control" : "Control is not granted yet";
+    return { label: "No control", detail: `${why}, so the page cannot set resistance.`, tone: "warn" };
+  }
+  if (!m.ergOn) {
+    const remembered = m.targetWatts === null ? "" : ` ${m.targetWatts} W is sent when ERG is turned on.`;
+    return {
+      label: "Simulation, flat road (ERG off)",
+      detail: `Resistance follows speed like a flat road, so power follows your effort.${remembered}`,
+      tone: "warn",
+    };
+  }
+  if (m.targetWatts === null) {
+    return {
+      label: "No target set",
+      detail: "The trainer uses its own resistance, so power follows your effort and is not held. Press Set 150 W to start ERG.",
+      tone: "warn",
+    };
+  }
+  return { label: `ERG ${m.targetWatts} W`, detail: `The trainer holds ${m.targetWatts} W whatever your cadence.`, tone: "active" };
+}
+
+// What to do for each step of docs/hardware-testing.md, in the page's words.
+export const STEP_INSTRUCTIONS: Record<number, string> = {
+  1: "Press Connect trainer and pick the KICKR in the chooser.",
+  2: "Check Services and characteristics: Fitness Machine (0x1826) and Cycling Power (0x1818) must be listed.",
+  3: "Check the Devices panel: firmware, power range and control should be reported.",
+  4: "Pedal at a steady cadence. Power and cadence must stay above zero for 3 s, with Cycling Power agreeing with Indoor Bike Data.",
+  5: "Keep a steady cadence. Press Set 150 W and wait for it to settle, then press Set 250 W.",
+  6: "At 150 W, stop pedaling for 15 s, then pedal again. Note whether resistance comes back at 150 W by itself.",
+  7: "Stop pedaling and wait 60 s. Note whether the link stays connected.",
+  8: "Set 150 W, then unplug the trainer's power for 10 s and plug it back in.",
+  9: "Press Connect heart rate and pick the strap. Disconnect it and connect it again.",
+  10: "Open the Wahoo app on your phone while this page is connected. Note whether this page loses control.",
+};
+
+export interface NextStep {
+  check: CheckResult;
+  instruction: string;
+}
+
+// The first step that has not passed and that the rider has not marked done
+// or skipped; null once every step is through.
+export function nextStep(checks: CheckResult[], acknowledged: ReadonlySet<number>): NextStep | null {
+  const check = checks.find((c) => c.state !== "pass" && !acknowledged.has(c.step));
+  return check ? { check, instruction: STEP_INSTRUCTIONS[check.step] ?? check.detail } : null;
 }
 
 // Step 5: a passing 150 W test followed by a later passing 250 W test, both in

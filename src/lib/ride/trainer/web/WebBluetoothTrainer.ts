@@ -378,6 +378,12 @@ export class WebBluetoothTrainer implements Trainer {
     info.feature = await this.readDecoded(find(Characteristics.fitnessMachineFeature), "fitnessMachineFeature");
     info.powerRange = await this.readDecoded(find(Characteristics.supportedPowerRange), "supportedPowerRange");
     info.cyclingPowerFeature = await this.readDecoded(find(Characteristics.cyclingPowerFeature), "cyclingPowerFeature");
+    if (info.cyclingPowerFeature && info.cyclingPowerFeature.octets < 4) {
+      this.log(
+        "info",
+        `Cycling Power Feature is ${info.cyclingPowerFeature.octets} bytes, not the 4 the specification defines; the missing high bytes read as 0 (raw 0x${info.cyclingPowerFeature.raw.toString(16).padStart(8, "0")}).`,
+      );
+    }
 
     const indoorBikeData = find(Characteristics.indoorBikeData);
     const status = find(Characteristics.fitnessMachineStatus);

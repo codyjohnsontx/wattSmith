@@ -16,13 +16,24 @@ import { browserClock } from "@/lib/ride/trainer/web/clock";
 import type { CyclingPowerMeasurement, FitnessMachineStatus, HeartRateMeasurement, IndoorBikeData } from "@/lib/ride/trainer/web/codec";
 import {
   addRecentSample,
+  describeTrainerMode,
   evaluateChecks,
   judgeTargetTest,
   newTargetTest,
+  nextLiveProof,
+  nextStep,
   RATE_WINDOW_MS,
   trackTargetPower,
 } from "@/lib/ride/trainer/web/diagnosticChecks";
-import type { CheckState, DiagnosticSnapshot, LiveReading, PowerSample, TargetTest } from "@/lib/ride/trainer/web/diagnosticChecks";
+import type {
+  CheckState,
+  DiagnosticSnapshot,
+  LiveDataProof,
+  LiveReading,
+  PowerSample,
+  TargetTest,
+  TrainerMode,
+} from "@/lib/ride/trainer/web/diagnosticChecks";
 import { FakeFtmsDevice } from "@/lib/ride/trainer/web/FakeFtmsDevice";
 import { errorMessage } from "@/lib/ride/trainer/web/link";
 import { WebBluetoothTrainer } from "@/lib/ride/trainer/web/WebBluetoothTrainer";
@@ -91,6 +102,13 @@ const buttonClass =
   "border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-100 transition hover:border-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-700";
 const primaryButtonClass =
   "bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50";
+const modeStyles: Record<TrainerMode["tone"], string> = {
+  idle: "border-slate-700 bg-slate-950 text-slate-300",
+  warn: "border-amber-300/30 bg-amber-300/10 text-amber-100",
+  active: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100",
+};
+
+const linkButtonClass = "font-semibold text-cyan-200 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
 const cardClass = "rounded-xl border border-slate-800 bg-slate-900/80 p-4";
 const headingClass = "text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300";
 
@@ -137,6 +155,17 @@ function freshness(reading: LiveReading | null, nowMs: number): string {
   return age > 3000 ? `stale: last ${seconds(age)} s ago` : `${rate.toFixed(1)} updates/s`;
 }
 
+// The big number on a power tile: the 3 s average, which reads steadily even
+// when the trainer reports raw unsmoothed power.
+function averagePower(reading: LiveReading | null): string {
+  return reading?.averagePowerWatts !== undefined ? Math.round(reading.averagePowerWatts).toString() : "-";
+}
+
+// The sub-line under a power tile: the latest raw reading, then `extra`.
+function powerSub(reading: LiveReading | null, extra: string): string {
+  return reading?.powerWatts !== undefined ? `now ${reading.powerWatts} W · ${extra}` : extra;
+}
+
 export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const [support, setSupport] = useState<WebBluetoothSupport | null>(null);
   const [trainerStatus, setTrainerStatus] = useState<TrainerStatus | null>(null);
@@ -159,6 +188,10 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
   const [nowMs, setNowMs] = useState(0);
   const [fakePoweredOn, setFakePoweredOn] = useState(true);
   const [targetWatts, setTargetWatts] = useState<number | null>(null);
+  const [ergActive, setErgActive] = useState(true);
+  const [liveProof, setLiveProof] = useState<LiveDataProof | null>(null);
+  // Steps the rider marked done or skipped in the next-step banner.
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
   // Every "connected" (first connect or reconnect) starts a new session, so
   // checklist evidence is never stitched together across links.
   const [sessionId, setSessionId] = useState(0);
@@ -223,7 +256,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
 
       if (characteristic === "indoorBikeData") {
         const data = event.decoded as IndoorBikeData;
-        const recent = trackRecent(characteristic, { atMs, powerWatts: data.powerWatts });
+        const recent = trackRecent(characteristic, { atMs, powerWatts: data.powerWatts, cadenceRpm: data.cadenceRpm });
         setIndoorBikeData((previous) => ({
           atMs,
           powerWatts: data.powerWatts ?? previous?.powerWatts,
@@ -232,7 +265,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
         }));
       } else if (characteristic === "cyclingPowerMeasurement") {
         const data = event.decoded as CyclingPowerMeasurement;
-        const recent = trackRecent(characteristic, { atMs, powerWatts: data.powerWatts });
+        const recent = trackRecent(characteristic, { atMs, powerWatts: data.powerWatts, cadenceRpm: event.derived?.cadenceRpm });
         setCyclingPower({ atMs, powerWatts: data.powerWatts, cadenceRpm: event.derived?.cadenceRpm, ...recent });
       } else if (characteristic === "fitnessMachineStatus") {
         setMachineStatusEvents((count) => count + 1);
@@ -328,6 +361,9 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
       trainerRef.current = trainer;
       attachTrainer(trainer);
       setTargetTests([]);
+      setTargetWatts(null);
+      setLiveProof(null);
+      setAcknowledged(new Set());
       setDiagnostics(null);
       setIndoorBikeData(null);
       setCyclingPower(null);
@@ -338,6 +374,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     try {
       await trainer.connect();
       setDiagnostics(trainer.diagnostics);
+      setErgActive(trainer.ergOn);
       addLog("page", "info", `Connected to ${trainer.name}.`);
     } catch (error) {
       addLog("page", "error", `Could not connect: ${errorMessage(error)}`);
@@ -428,11 +465,13 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
 
   async function ergOff() {
     await trainerRef.current?.setErgEnabled(false);
+    setErgActive(trainerRef.current?.ergOn ?? false);
     addLog("page", "info", "ERG off requested (flat road simulation).");
   }
 
   async function ergOn() {
     await trainerRef.current?.setErgEnabled(true);
+    setErgActive(trainerRef.current?.ergOn ?? true);
     addLog("page", "info", "ERG on: last target re-sent.");
   }
 
@@ -492,6 +531,7 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     cyclingPower,
     heartRate,
     targetTests,
+    liveProof,
     sessionId,
     gaveUp,
     lastReconnectMs,
@@ -499,6 +539,12 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     machineStatusEvents,
   };
   const checks = evaluateChecks(snapshot);
+  const proof = nextLiveProof(snapshot);
+  const next = nextStep(checks, acknowledged);
+  // Keep the first passing row 4 window. Adjusting state during render is
+  // React's pattern for state derived from earlier renders; it settles in one
+  // extra render because nextLiveProof returns the kept proof unchanged.
+  if (proof !== liveProof) setLiveProof(proof);
   const connected = trainerStatus === "connected";
   const canControl = connected && diagnostics !== null && diagnostics.controlPath !== "none";
   // Targets need control actually held; the Wahoo fallback has no control step.
@@ -510,6 +556,19 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
     indoorBikeData?.averagePowerWatts !== undefined && cyclingPower?.averagePowerWatts !== undefined
       ? Math.round(Math.abs(indoorBikeData.averagePowerWatts - cyclingPower.averagePowerWatts))
       : null;
+  const mode = describeTrainerMode({
+    status: trainerStatus,
+    controlPath: diagnostics?.controlPath ?? null,
+    controlState: diagnostics?.controlState ?? null,
+    ergOn: ergActive,
+    targetWatts,
+  });
+  const recording = captureEndsAt !== null;
+  const recordLabel = recording ? `Recording... ${Math.max(0, Math.ceil((captureEndsAt - nowMs) / 1000))} s` : "Record 30 s";
+
+  function acknowledge(step: number) {
+    setAcknowledged((previous) => new Set(previous).add(step));
+  }
 
   if (!fake && support && !support.supported) {
     const message = unsupportedMessages[support.reason];
@@ -577,7 +636,39 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
         </div>
       ) : null}
 
-      <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section
+        aria-labelledby="next-step-heading"
+        className="mt-4 flex flex-col gap-3 rounded-lg border border-cyan-400/30 bg-cyan-400/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        {next ? (
+          <div className="min-w-0">
+            <h2 id="next-step-heading" className="text-sm font-semibold text-white">
+              <span className="mr-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">Next</span>
+              Step {next.check.step}: {next.check.title}
+              {next.check.state === "fail" ? <span className="ml-2 text-rose-200">(failed)</span> : null}
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-cyan-50">{next.instruction}</p>
+            {next.check.state === "fail" ? <p className="mt-1 text-sm text-rose-200">{next.check.detail}</p> : null}
+          </div>
+        ) : (
+          <div>
+            <h2 id="next-step-heading" className="text-sm font-semibold text-white">
+              <span className="mr-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">Done</span>
+              Steps 1-10 are through.
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-cyan-50">
+              Record the results and your observations in <code className="text-cyan-100">docs/hardware-testing.md</code>.
+            </p>
+          </div>
+        )}
+        {next && next.check.step !== 1 ? (
+          <button type="button" className={`${buttonClass} shrink-0 self-start sm:self-center`} onClick={() => acknowledge(next.check.step)}>
+            {next.check.state === "manual" ? `Mark step ${next.check.step} done` : `Skip step ${next.check.step}`}
+          </button>
+        ) : null}
+      </section>
+
+      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <section className={cardClass} aria-labelledby="connect-heading">
             <h2 id="connect-heading" className={headingClass}>
@@ -659,23 +750,43 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
             <h2 id="live-heading" className={headingClass}>
               Live data
             </h2>
+            <div className={`mt-3 rounded-lg border px-3 py-2 text-sm ${modeStyles[mode.tone]}`} role="status">
+              <span className="font-semibold">Trainer mode: {mode.label}.</span> <span className="opacity-90">{mode.detail}</span>
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
               <Metric
                 label="Power (Indoor Bike Data)"
-                value={indoorBikeData?.powerWatts?.toString() ?? "-"}
-                unit="W"
-                sub={freshness(indoorBikeData, nowMs)}
+                value={averagePower(indoorBikeData)}
+                unit="W, 3 s avg"
+                sub={powerSub(indoorBikeData, freshness(indoorBikeData, nowMs))}
               />
               <Metric label="Cadence (Indoor Bike Data)" value={indoorBikeData?.cadenceRpm !== undefined ? Math.round(indoorBikeData.cadenceRpm).toString() : "-"} unit="rpm" />
               <Metric label="Target" value={targetWatts?.toString() ?? "-"} unit="W" sub={latestTarget ? judgeTargetTest(latestTarget, nowMs).summary : "no target set"} />
               <Metric
                 label="Power (Cycling Power)"
-                value={cyclingPower?.powerWatts?.toString() ?? "-"}
-                unit="W"
-                sub={powerGap !== null ? `${powerGap} W from Indoor Bike Data (3 s average)` : freshness(cyclingPower, nowMs)}
+                value={averagePower(cyclingPower)}
+                unit="W, 3 s avg"
+                sub={powerSub(cyclingPower, powerGap !== null ? `${powerGap} W from Indoor Bike Data` : freshness(cyclingPower, nowMs))}
               />
               <Metric label="Cadence (crank data)" value={cyclingPower?.cadenceRpm !== undefined ? Math.round(cyclingPower.cadenceRpm).toString() : "-"} unit="rpm" sub="the KICKR CORE estimates it" />
               <Metric label="Heart rate" value={heartRate?.bpm?.toString() ?? "-"} unit="bpm" sub={heartRate ? heartRate.status : "no strap"} />
+            </div>
+          </section>
+
+          <section className={cardClass} aria-labelledby="capture-heading">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h2 id="capture-heading" className={headingClass}>
+                  Byte capture
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-400">
+                  Records every notification for 30 s and downloads it as JSON. Record while something looks wrong, then commit the file under{" "}
+                  <code className="text-slate-300">src/lib/ride/trainer/web/fixtures/</code>.
+                </p>
+              </div>
+              <button type="button" className={`${buttonClass} shrink-0`} disabled={!connected || recording} onClick={startCapture}>
+                {recordLabel}
+              </button>
             </div>
           </section>
 
@@ -754,18 +865,6 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
             )}
           </section>
 
-          <section className={cardClass} aria-labelledby="capture-heading">
-            <h2 id="capture-heading" className={headingClass}>
-              Byte capture
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-400">
-              Records every notification for 30 s and downloads it as JSON. Commit the file under{" "}
-              <code className="text-slate-300">src/lib/ride/trainer/web/fixtures/</code> so the parsers are tested against real KICKR bytes.
-            </p>
-            <button type="button" className={`${buttonClass} mt-3`} disabled={!connected || captureEndsAt !== null} onClick={startCapture}>
-              {captureEndsAt !== null ? `Recording... ${Math.max(0, Math.ceil((captureEndsAt - nowMs) / 1000))} s` : "Record 30 s of raw notifications"}
-            </button>
-          </section>
         </div>
 
         <div className="space-y-5">
@@ -782,6 +881,14 @@ export function TrainerDiagnostics({ fake }: { fake: boolean }) {
                       {check.step}. {check.title}
                     </p>
                     <p className="mt-0.5 break-words text-sm text-slate-400">{check.detail}</p>
+                    {check.step === 4 || check.step === 5 ? (
+                      // Buttons inherit their font (globals.css), so the size is set here.
+                      <p className="mt-1 text-xs">
+                        <button type="button" className={linkButtonClass} disabled={!connected || recording} onClick={startCapture}>
+                          {recording ? recordLabel : "Record 30 s of raw bytes"}
+                        </button>
+                      </p>
+                    ) : null}
                   </div>
                 </li>
               ))}

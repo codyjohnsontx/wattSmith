@@ -4,7 +4,7 @@
     "decode": {
       "indoorBikeData": "Bluetooth SIG Fitness Machine Service 1.0 (FTMS_v1.0) section 4.9 Indoor Bike Data, Table 4.10 (flag bits and field presence); field types, units and resolutions from GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.indoor_bike_data. Resistance Level is sint16 in the characteristic definition published with FTMS 1.0 and uint8 in the current GSS; both layouts have a vector.",
       "cyclingPowerMeasurement": "GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.cycling_power_measurement: structure table, Flags field, Wheel Revolution Data and Crank Revolution Data field tables. Bluetooth SIG Cycling Power Service 1.1.",
-      "cyclingPowerFeature": "GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.cycling_power_feature: Cycling Power Feature bit table (bit 2 wheel, bit 3 crank revolution data).",
+      "cyclingPowerFeature": "GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.cycling_power_feature: Cycling Power Feature bit table (bit 2 wheel, bit 3 crank revolution data). The field is 32 bits; the 2- and 3-byte vectors cover devices that send fewer octets (a KICKR CORE on firmware 1.5.36 sends 2), whose missing high bytes the codec reads as 0.",
       "heartRateMeasurement": "GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.heart_rate_measurement: structure table, Flags field and RR-Interval field. Bluetooth SIG Heart Rate Service 1.0.",
       "fitnessMachineFeature": "Bluetooth SIG Fitness Machine Service 1.0 (FTMS_v1.0) section 4.3: Table 4.2 (structure), Table 4.3 (Fitness Machine Features bits), Table 4.4 (Target Setting Features bits).",
       "supportedPowerRange": "Bluetooth SIG Fitness Machine Service 1.0 (FTMS_v1.0) section 4.14; GATT Specification Supplement YAML, bitbucket.org/bluetooth-SIG/public gss/ (revision of 2026-02-05), org.bluetooth.characteristic.supported_power_range.",
@@ -153,6 +153,7 @@
       "hex": "0c 00 00 00",
       "expected": {
         "raw": 12,
+        "octets": 4,
         "wheelRevolutionData": true,
         "crankRevolutionData": true
       }
@@ -163,9 +164,39 @@
       "hex": "00 00 00 00",
       "expected": {
         "raw": 0,
+        "octets": 4,
         "wheelRevolutionData": false,
         "crankRevolutionData": false
       }
+    },
+    {
+      "name": "CPS Feature: 2 bytes, the length a KICKR CORE 1.5.36 sends",
+      "note": "Derived from the observed length only: the KICKR returned 2 bytes on 2026-12-09 but the bytes themselves were not captured. Replace with the real value once a kickr-core capture lands.",
+      "characteristic": "cyclingPowerFeature",
+      "hex": "0c 00",
+      "expected": {
+        "raw": 12,
+        "octets": 2,
+        "wheelRevolutionData": true,
+        "crankRevolutionData": true
+      }
+    },
+    {
+      "name": "CPS Feature: 3 bytes",
+      "characteristic": "cyclingPowerFeature",
+      "hex": "08 00 01",
+      "expected": {
+        "raw": 65544,
+        "octets": 3,
+        "wheelRevolutionData": false,
+        "crankRevolutionData": true
+      }
+    },
+    {
+      "name": "CPS Feature: 1 byte is too short",
+      "characteristic": "cyclingPowerFeature",
+      "hex": "0c",
+      "error": true
     },
     {
       "name": "HRM: uint8 heart rate, no contact detection",

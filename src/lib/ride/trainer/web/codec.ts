@@ -245,13 +245,22 @@ export function crankCadenceRpm(previous: CrankRevolutionData, next: CrankRevolu
 
 export interface CyclingPowerFeature {
   raw: number;
+  // Octets the device sent; the specification defines 4.
+  octets: number;
   wheelRevolutionData: boolean;
   crankRevolutionData: boolean;
 }
 
+// The field is 32 bits, but a KICKR CORE on firmware 1.5.36 sends only 2. A
+// short value is accepted and the bytes it leaves out read as 0, which keeps
+// the low bits (wheel and crank revolution data) usable.
 export function decodeCyclingPowerFeature(view: DataView): CyclingPowerFeature {
-  const raw = new Reader(view, "Cycling Power Feature").uint32("Cycling Power Feature");
-  return { raw, wheelRevolutionData: bit(raw, 2), crankRevolutionData: bit(raw, 3) };
+  const r = new Reader(view, "Cycling Power Feature");
+  const octets = Math.min(view.byteLength, 4);
+  if (octets < 2) r.uint16("Cycling Power Feature");
+  let raw = 0;
+  for (let i = 0; i < octets; i++) raw += r.uint8("Cycling Power Feature") * 2 ** (8 * i);
+  return { raw, octets, wheelRevolutionData: bit(raw, 2), crankRevolutionData: bit(raw, 3) };
 }
 
 // Heart Rate Measurement (0x2A37) --------------------------------------------------

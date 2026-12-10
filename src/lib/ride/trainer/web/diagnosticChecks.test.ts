@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addRecentSample, evaluateChecks, judgeTargetTest, newTargetTest, trackTargetPower } from "./diagnosticChecks";
-import type { DiagnosticSnapshot, TargetTest } from "./diagnosticChecks";
+import {
+  addRecentSample,
+  describeTrainerMode,
+  evaluateChecks,
+  judgeTargetTest,
+  newTargetTest,
+  nextLiveProof,
+  nextStep,
+  STEP_INSTRUCTIONS,
+  trackTargetPower,
+} from "./diagnosticChecks";
+import type { DiagnosticSnapshot, LiveReading, TargetTest, TrainerModeInput } from "./diagnosticChecks";
 import type { TrainerDiagnostics } from "./WebBluetoothTrainer";
 
 const diagnostics: TrainerDiagnostics = {
@@ -28,10 +38,11 @@ const base: DiagnosticSnapshot = {
   trainerStatus: "connected",
   deviceName: "KICKR CORE 1234",
   diagnostics,
-  indoorBikeData: { atMs: 99_500, powerWatts: 152, cadenceRpm: 88, recentCount: 5, averagePowerWatts: 152 },
+  indoorBikeData: { atMs: 99_500, powerWatts: 152, cadenceRpm: 88, recentCount: 5, averagePowerWatts: 152, minPowerWatts: 148, minCadenceRpm: 86, windowCount: 3 },
   cyclingPower: { atMs: 99_600, powerWatts: 150, cadenceRpm: 88, recentCount: 5, averagePowerWatts: 150 },
   heartRate: null,
   targetTests: [],
+  liveProof: null,
   sessionId: 0,
   gaveUp: false,
   lastReconnectMs: null,
@@ -146,6 +157,54 @@ describe("evaluateChecks", () => {
     expect(addRecentSample(history, { atMs: 9000 }).averagePowerWatts).toBeUndefined();
   });
 
+  it("does not pass step 4 at rest, the KICKR CORE run of 2026-12-09", () => {
+    // What the KICKR sent after the ride: 0 W at 0 rpm, once a second, with
+    // Cycling Power also at 0 W. That agrees trivially and used to pass.
+    const rest: LiveReading = { atMs: 99_500, powerWatts: 0, cadenceRpm: 0, recentCount: 5, averagePowerWatts: 0, minPowerWatts: 0, minCadenceRpm: 0, windowCount: 3 };
+    const atRest = { ...base, indoorBikeData: rest, cyclingPower: { ...base.cyclingPower!, powerWatts: 0, averagePowerWatts: 0 } };
+    expect(step(atRest, 4)).toMatchObject({ state: "waiting", detail: expect.stringContaining("Pedal: power and cadence must stay above zero") });
+    expect(nextLiveProof(atRest)).toBeNull();
+  });
+
+  it("needs pedaling throughout the window, not just at its end", () => {
+    const ibd = base.indoorBikeData!;
+    expect(step({ ...base, indoorBikeData: { ...ibd, minCadenceRpm: 0 } }, 4).state).toBe("waiting");
+    expect(step({ ...base, indoorBikeData: { ...ibd, minPowerWatts: 0 } }, 4).state).toBe("waiting");
+    expect(step({ ...base, indoorBikeData: { ...ibd, windowCount: 1 } }, 4).state).toBe("waiting");
+    expect(step({ ...base, indoorBikeData: { ...ibd, minCadenceRpm: undefined } }, 4).state).toBe("waiting");
+  });
+
+  it("keeps a step 4 pass after the rider stops, until a window fails", () => {
+    const proof = nextLiveProof(base);
+    expect(proof).toEqual({ atMs: 100_000, detail: step(base, 4).detail });
+    // The first pass is kept: a later passing window does not replace it.
+    expect(nextLiveProof({ ...base, nowMs: 120_000, liveProof: proof })).toBe(proof);
+
+    const stopped: LiveReading = { ...base.indoorBikeData!, atMs: 129_500, powerWatts: 0, cadenceRpm: 0, minPowerWatts: 0, minCadenceRpm: 0 };
+    const later = { ...base, nowMs: 130_000, indoorBikeData: stopped, cyclingPower: { ...base.cyclingPower!, atMs: 129_600 }, liveProof: proof };
+    expect(step(later, 4)).toMatchObject({ state: "pass", detail: expect.stringContaining("Passed at 100.0 s: 152 W at 88 rpm") });
+
+    // Disconnected later: the proof still stands.
+    expect(step({ ...later, trainerStatus: "disconnected" }, 4).state).toBe("pass");
+
+    // A failing window overrides the kept pass.
+    const disagree = { ...base, liveProof: proof, cyclingPower: { ...base.cyclingPower!, averagePowerWatts: 120 } };
+    expect(step(disagree, 4).state).toBe("fail");
+    expect(step({ ...later, indoorBikeData: { ...stopped, recentCount: 2 } }, 4).state).toBe("fail");
+  });
+
+  it("tracks the lowest power and cadence over the 3 s window", () => {
+    let history: { atMs: number; powerWatts?: number; cadenceRpm?: number }[] = [];
+    let summary: ReturnType<typeof addRecentSample> | undefined;
+    for (const [atMs, powerWatts, cadenceRpm] of [[0, 0, 0], [1000, 140, 80], [2000, 160, 90], [3000, 150, 85]] as const) {
+      summary = addRecentSample(history, { atMs, powerWatts, cadenceRpm });
+      history = summary.history;
+    }
+    // The 0 at t=0 is outside the 3 s window ending at t=3000.
+    expect(summary).toMatchObject({ windowCount: 3, minPowerWatts: 140, minCadenceRpm: 80 });
+    expect(addRecentSample(history, { atMs: 4000, powerWatts: 150 }).minCadenceRpm).toBeUndefined();
+  });
+
   it("tracks the reconnect step", () => {
     expect(step({ ...base, trainerStatus: "reconnecting" }, 8).state).toBe("waiting");
     const recovered = { ...base, diagnostics: { ...diagnostics, reconnectCount: 1 }, lastReconnectMs: 12_400 };
@@ -211,5 +270,48 @@ describe("checklist rows prove what they claim", () => {
     expect(step({ ...base, trainerStatus: "reconnecting" }, 1).state).toBe("pass");
     expect(step({ ...base, trainerStatus: "connecting" }, 1).state).toBe("waiting");
     expect(step({ ...base, trainerStatus: "disconnected" }, 1).state).toBe("waiting");
+  });
+});
+
+describe("trainer mode", () => {
+  const connected: TrainerModeInput = { status: "connected", controlPath: "ftms", controlState: "granted", ergOn: true, targetWatts: null };
+
+  it("says when no target is set, as in the KICKR CORE run of 2026-12-09", () => {
+    expect(describeTrainerMode(connected)).toMatchObject({ label: "No target set", tone: "warn", detail: expect.stringContaining("Press Set 150 W") });
+  });
+
+  it("names ERG, simulation, missing control and read-only trainers", () => {
+    expect(describeTrainerMode({ ...connected, targetWatts: 150 })).toMatchObject({ label: "ERG 150 W", tone: "active" });
+    expect(describeTrainerMode({ ...connected, ergOn: false, targetWatts: 150 })).toMatchObject({
+      label: "Simulation, flat road (ERG off)",
+      detail: expect.stringContaining("150 W is sent when ERG is turned on"),
+    });
+    expect(describeTrainerMode({ ...connected, controlState: "lost" })).toMatchObject({ label: "No control", detail: expect.stringContaining("Another app") });
+    expect(describeTrainerMode({ ...connected, controlPath: "none" }).label).toBe("Read only");
+    expect(describeTrainerMode({ ...connected, controlPath: "wahoo", controlState: "none", targetWatts: 200 }).label).toBe("ERG 200 W");
+    expect(describeTrainerMode({ ...connected, status: "reconnecting" }).label).toBe("Not connected");
+  });
+});
+
+describe("next step", () => {
+  it("starts at connecting and walks from the first step that has not passed", () => {
+    const disconnected = evaluateChecks({ ...base, trainerStatus: null, deviceName: null, diagnostics: null, indoorBikeData: null, cyclingPower: null });
+    expect(nextStep(disconnected, new Set())).toEqual({ check: expect.objectContaining({ step: 1 }), instruction: STEP_INSTRUCTIONS[1] });
+
+    const atRest = evaluateChecks({ ...base, indoorBikeData: { ...base.indoorBikeData!, minPowerWatts: 0, minCadenceRpm: 0 } });
+    expect(nextStep(atRest, new Set())?.check.step).toBe(4);
+    expect(nextStep(evaluateChecks(base), new Set())?.check.step).toBe(5);
+  });
+
+  it("moves past steps the rider marked done or skipped, and ends after step 10", () => {
+    const checks = evaluateChecks({ ...base, targetTests: [passing(150, 1000, 0), passing(250, 6000, 0)] });
+    expect(nextStep(checks, new Set())?.check.step).toBe(6);
+    expect(nextStep(checks, new Set([6, 7]))?.check.step).toBe(8);
+    expect(nextStep(checks, new Set([6, 7, 8, 9, 10]))).toBeNull();
+  });
+
+  it("shows a failed step first", () => {
+    const checks = evaluateChecks({ ...base, diagnostics: { ...diagnostics, hasFtms: false, feature: null } });
+    expect(nextStep(checks, new Set())?.check).toMatchObject({ step: 2, state: "fail" });
   });
 });
