@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDemoActivityDetail } from "@/lib/activity/demoFixture";
 import { createPeakDemandPrescription } from "@/lib/activity/prescription";
@@ -187,5 +189,38 @@ describe("WorkoutWorkspace save reliability", () => {
     await user.click(screen.getByRole("button", { name: "Import fixture" }));
     await user.click(screen.getByRole("button", { name: "Builder" }));
     expect(screen.getByText("Current: Server workout!")).toBeInTheDocument();
+  });
+});
+
+describe("WorkoutWorkspace hydration", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("hydrates the save badge without a mismatch when the browser clock ticks during the first render", async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => undefined));
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<WorkoutWorkspace />);
+    document.body.appendChild(container);
+    expect(container).toHaveTextContent("Saved");
+
+    // A busy browser main thread: every argument-less `new Date()` lands a millisecond later.
+    const RealDate = Date;
+    let tick = 0;
+    vi.stubGlobal("Date", class extends RealDate {
+      constructor(...args: ConstructorParameters<typeof Date>) {
+        if (args.length > 0) super(...args);
+        else super(RealDate.now() + ++tick);
+      }
+    });
+
+    const recoverableErrors: unknown[] = [];
+    const root = await act(async () => hydrateRoot(container, <WorkoutWorkspace />, {
+      onRecoverableError: (error) => recoverableErrors.push(error),
+    }));
+
+    expect(recoverableErrors).toEqual([]);
+    expect(container).toHaveTextContent("Saved");
+    expect(container).not.toHaveTextContent("Unsaved");
+    act(() => root.unmount());
+    container.remove();
   });
 });
