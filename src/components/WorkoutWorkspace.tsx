@@ -142,7 +142,7 @@ export function WorkoutWorkspace({ initialTab = "builder", stravaEnabled = false
   const [status, setStatus] = useState("Ready");
   const [saveState, setSaveState] = useState<"unsaved" | "saving" | "saved" | "failed">("saved");
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState(() =>
-    workoutFingerprint(cloneDefaultWorkout()),
+    workoutFingerprint(workoutHistory.present),
   );
   const [prescriptionOrigin, setPrescriptionOrigin] = useState<ActivityPrescriptionOrigin | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
