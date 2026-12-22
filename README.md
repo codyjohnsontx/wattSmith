@@ -1,6 +1,6 @@
 # Wattsmith
 
-Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer happens in the WattSmith desktop app for Mac and Windows (Bluetooth first, ANT+ next), which is being built in this repo; see the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
+Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer is planned for a WattSmith desktop app for Mac and Windows (Bluetooth first, ANT+ next), which is not built yet; see the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
 
 ## Features
 
@@ -18,7 +18,7 @@ Wattsmith is an open-source indoor cycling training workspace. Build or import s
 
 ### Riding a workout (desktop app, planned)
 
-Riding moves out of the browser into a WattSmith desktop app for Mac and Windows, written in C# on .NET. It controls a smart trainer (first target: Wahoo KICKR CORE) over Bluetooth first, with ANT+ after Bluetooth riding ships, and keeps each finished ride on the computer as a FIT file. The build order and decisions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). Nothing in the desktop app is hardware-verified yet.
+Riding moves out of the browser into a planned WattSmith desktop app for Mac and Windows, to be written in C# on .NET. It will control a smart trainer (first target: Wahoo KICKR CORE) over Bluetooth first, with ANT+ after Bluetooth riding ships, and keep each finished ride on the computer as a FIT file. The build order and decisions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). The app is not built yet and nothing in it is hardware-verified.
 
 The website keeps building, importing and exporting workouts and analyzing rides. The TypeScript workout engine, simulated trainer and FIT encoder under `src/lib/ride` stay merged and tested in CI; they are the source the desktop app ports from. The browser trainer layer from [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) was not merged and stays on its branch as a reference for the C# port.
 

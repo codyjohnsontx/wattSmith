@@ -67,7 +67,7 @@ Success gate: the rider can explain which finding shaped the workout and edit ev
 
 ## Phase 3.5: Ride Mode - Moved to the Desktop App
 
-Riding a workout on a smart trainer happens in the WattSmith desktop app for Mac and Windows, written in C# on .NET in a `desktop/` folder of this repo. Bluetooth comes first and ANT+ follows after Bluetooth riding ships. The build order, decisions and open questions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
+Riding a workout on a smart trainer is planned for a WattSmith desktop app for Mac and Windows, to be written in C# on .NET in a `desktop/` folder of this repo. Neither the folder nor the app exists yet. Bluetooth comes first and ANT+ follows after Bluetooth riding ships. The build order, decisions and open questions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
 
 Merged on the website side:
 
