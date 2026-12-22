@@ -1,6 +1,6 @@
 # Wattsmith
 
-Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer in the browser (Wahoo KICKR CORE over Web Bluetooth) is in progress: the workout engine and FIT file writer are merged, and the trainer connection and ride page are still being built and tested.
+Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer happens in the WattSmith desktop app for Mac and Windows (Bluetooth first, ANT+ next), which is being built in this repo; see the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
 
 ## Features
 
@@ -16,13 +16,11 @@ Wattsmith is an open-source indoor cycling training workspace. Build or import s
 - **Accounts**: Auth.js sign-in with GitHub, and Prisma/Postgres storage for profiles, FTP history and workouts. Stored profile, FTP-history, workout and activity routes are scoped to the signed-in athlete.
 - **Strava analysis (optional, off by default)**: a separate, revocable Strava connection with encrypted tokens and caches capped at seven days. See [Strava (optional, off by default)](#strava-optional-off-by-default).
 
-### Ride mode (in progress)
+### Riding a workout (desktop app, planned)
 
-- **Merged, not yet in the UI**: a platform-neutral workout engine (`src/lib/ride/engine`) that steps through a workout with pause, skip, back, extend, FTP bias and ERG throttling; a simulated trainer; and a FIT encoder that writes rides as virtual cycling activities, the type Strava lists as Virtual Ride (no real Strava upload has been tried yet). All are tested in CI without hardware.
-- **In review**: a trainer diagnostics page at `/ride/devices` that connects a smart trainer (tested target: Wahoo KICKR CORE) over Web Bluetooth using the Fitness Machine Service, shows live power, cadence and heart rate with the raw characteristics, sets ERG targets, reconnects after dropouts, and checks off the [hardware test script](docs/hardware-testing.md). Needs Chrome or Edge over HTTPS or localhost; `/ride/devices?device=fake` runs it on a simulated trainer. It is in [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) and waits on the owner's KICKR CORE run of that script. Nothing is hardware-verified yet.
-- **Planned**: the `/ride` page for riding a workout, a "Download .fit" button on its finish screen, saved ride history, a signed-out demo ride on the simulated trainer, and a public deployment. See the [roadmap](docs/roadmap.md).
+Riding moves out of the browser into a WattSmith desktop app for Mac and Windows, written in C# on .NET. It controls a smart trainer (first target: Wahoo KICKR CORE) over Bluetooth first, with ANT+ after Bluetooth riding ships, and keeps each finished ride on the computer as a FIT file. The build order and decisions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). Nothing in the desktop app is hardware-verified yet.
 
-Web Bluetooth works only in Chrome, Edge and other Chromium browsers on macOS, Windows, ChromeOS and Android (Linux behind a browser flag), over HTTPS or localhost. Firefox, Safari and iPhone browsers cannot connect to a trainer.
+The website keeps building, importing and exporting workouts and analyzing rides. The TypeScript workout engine, simulated trainer and FIT encoder under `src/lib/ride` stay merged and tested in CI; they are the source the desktop app ports from. The browser trainer layer from [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) was not merged and stays on its branch as a reference for the C# port.
 
 ## Development
 
@@ -44,7 +42,7 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 Strava is off unless `STRAVA_CLIENT_ID` is set. Strava requires a paid Strava subscription for Standard Tier API applications (Extended Access Tier applications are exempt but need Strava's review). Wattsmith would run as a Standard Tier application, so the planned public deployment will run with Strava off. With it off, the Activities page, the Strava connection link in settings, and every `/api/integrations/strava/*` and `/api/activities/*` route are switched off (the routes return `404` with code `strava_disabled`; for `/api/activities/*` that applies to signed-in callers, since anonymous callers get `401` from the auth proxy first). The one exception is disconnecting: `DELETE /api/integrations/strava` stays available, and settings shows a "Disconnect Strava" button to anyone who still has a stored connection, so they can always remove it. The rest of Wattsmith and the `/demo` page work unchanged.
 
-The free path is manual: download the ride's `.fit` file and upload it at [strava.com/upload](https://www.strava.com/upload/select) yourself. In-browser ride recording with a `.fit` download is planned work and not in the app yet.
+Ride recording is planned for the [desktop app](https://github.com/codyjohnsontx/wattSmith/issues/33), not the website, so the website has no `.fit` ride download.
 
 To turn Strava on for your own deployment, create a Strava API application and fill in the `STRAVA_*` values in `.env.local`.
 
