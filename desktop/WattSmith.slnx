@@ -1,0 +1,11 @@
+<Solution>
+  <!-- WattSmith.Mac is left out: it builds only on macOS. Build it by path there. -->
+  <Folder Name="/src/">
+    <Project Path="src/WattSmith.Core/WattSmith.Core.csproj" />
+    <Project Path="src/WattSmith.App/WattSmith.App.csproj" />
+    <Project Path="src/WattSmith.Desktop/WattSmith.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WattSmith.App.Tests/WattSmith.App.Tests.csproj" />
+  </Folder>
+</Solution>
