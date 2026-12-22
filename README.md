@@ -57,7 +57,7 @@ npm run build
 
 The optional public-demo browser smoke flow runs with `npm run test:e2e` and writes desktop/mobile screenshots under `output/playwright/`.
 
-See the [product roadmap](docs/roadmap.md), [testing debt](docs/testing-tech-debt.md), [export verification notes](docs/export-testing.md), and the [hardware test checklist](docs/hardware-testing.md). A production demo URL will replace the local `/demo` link once the planned public deployment lands.
+See the [product roadmap](docs/roadmap.md), [testing debt](docs/testing-tech-debt.md), [export verification notes](docs/export-testing.md), and the [browser trainer checklist (earlier work, PR 20)](docs/hardware-testing.md). A production demo URL will replace the local `/demo` link once the planned public deployment lands.
 
 ## Contributing
 
