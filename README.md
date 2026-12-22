@@ -55,7 +55,7 @@ dotnet test WattSmith.slnx
 dotnet run --project src/WattSmith.Desktop
 ```
 
-The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload (`dotnet workload install macos`) and the Xcode version that workload requires (Xcode 27.3 for the current release, which needs macOS 26.6 or newer):
+The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
 
 ```bash
 cd desktop
@@ -71,7 +71,7 @@ The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app o
 
 1. Open the repository's **Actions** tab and choose the **Desktop** workflow.
 2. Open a green run and scroll to **Artifacts** at the bottom of the page.
-3. Download `WattSmith-macos-arm64.zip` (Mac with Apple silicon) or `WattSmith-windows-x64` (64-bit Windows).
+3. Download `WattSmith-macos-arm64.zip` (Mac with Apple silicon, macOS 14 or newer) or `WattSmith-windows-x64` (64-bit Windows).
 
 **macOS, first open.** The app has an ad-hoc signature, not an Apple Developer ID, so macOS blocks the first open of a downloaded copy. You only need to do this once per download:
 

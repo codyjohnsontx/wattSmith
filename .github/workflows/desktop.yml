@@ -60,7 +60,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    # The macos workload for .NET 11 needs Xcode 27.3, which this image has.
+    # Each macos workload version needs a specific Xcode and .NET SDK band, so
+    # the SDK, workload and Xcode versions below are pinned. Update them together.
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
