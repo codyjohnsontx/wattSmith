@@ -21,12 +21,4 @@ public class HardwareBytesTests
             Hex.FromHex((string)notification["hex"]!));
         Fixtures.AssertJsonEqual(notification["expected"], Fixtures.ToJson(decoded));
     }
-
-    [Fact]
-    public void AcceptsATwoByteCyclingPowerFeatureLikeTheKickrCoreSends()
-    {
-        var feature = CyclingPowerFeature.Decode(Hex.FromHex("0c 00"));
-        Assert.Equal(2, feature.Octets);
-        Assert.True(feature.CrankRevolutionData);
-    }
 }

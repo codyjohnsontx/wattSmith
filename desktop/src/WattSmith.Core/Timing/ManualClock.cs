@@ -17,8 +17,11 @@ public sealed class ManualClock(double startMs = 0) : IClock
 
     public void ClearTimeout(long handle) => timers.Remove(handle);
 
+    // Moves time forward by ms, firing due timers in order. A callback may call
+    // Advance again; time never moves backward.
     public void Advance(double ms)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(ms);
         var target = NowMs + ms;
         while (true)
         {
@@ -39,6 +42,6 @@ public sealed class ManualClock(double startMs = 0) : IClock
             NowMs = dueAt;
             callback();
         }
-        NowMs = target;
+        NowMs = Math.Max(NowMs, target);
     }
 }

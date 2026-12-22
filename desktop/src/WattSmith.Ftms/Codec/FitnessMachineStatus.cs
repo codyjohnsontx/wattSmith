@@ -61,6 +61,8 @@ public abstract record FitnessMachineStatus
             case 0x04:
                 return new StartedOrResumedByUser();
             case 0x07:
+                // UINT8 at 0.1 resolution, as FTMS v1.0 Table 4.26 defines it and the
+                // TypeScript codec reads it. Bytes after the parameter are ignored.
                 return new TargetResistanceChanged(r.UInt8("New Target Resistance Level") / 10.0);
             case 0x08:
                 return new TargetPowerChanged(r.SInt16("New Target Power"));

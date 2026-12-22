@@ -50,6 +50,9 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
     private int crankEventTime1024;
     private double crankFraction;
     private long? timer;
+    private Task? pendingConnect;
+    // Bumped per link, so a timer from a dropped link cannot drive a newer one.
+    private int linkGeneration;
 
     public FakeFtmsDevice(IClock clock, FakeFtmsOptions? options = null)
     {
@@ -144,21 +147,39 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
     // Control point writes refused because a procedure was still in progress.
     public List<byte[]> RejectedWrites { get; } = [];
 
+    // An established link is left as it is, and a call while an attempt is
+    // pending shares that attempt. Cancelling before the attempt completes
+    // abandons it.
     public Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        if (cancellationToken.IsCancellationRequested) return Task.FromCanceled(cancellationToken);
+        if (IsConnected) return Task.CompletedTask;
+        if (pendingConnect is not null) return pendingConnect;
+
         var connected = new TaskCompletionSource();
-        Clock.SetTimeout(() =>
+        CancellationTokenRegistration registration = default;
+        var handle = Clock.SetTimeout(() =>
         {
+            registration.Dispose();
+            pendingConnect = null;
             if (!PoweredOn)
             {
-                connected.SetException(new GattException(GattError.ConnectFailed, "Connection attempt failed."));
+                connected.TrySetException(new GattException(GattError.ConnectFailed, "Connection attempt failed."));
                 return;
             }
             IsConnected = true;
             HasControl = false;
+            linkGeneration += 1;
             ScheduleNotify();
-            connected.SetResult();
+            connected.TrySetResult();
         }, Options.ConnectDelayMs);
+        registration = cancellationToken.Register(() =>
+        {
+            Clock.ClearTimeout(handle);
+            pendingConnect = null;
+            connected.TrySetCanceled(cancellationToken);
+        });
+        pendingConnect = connected.Task;
         return connected.Task;
     }
 
@@ -205,10 +226,15 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
         if (!IsConnected) throw new GattException(GattError.Disconnected, "GATT server is disconnected.");
     }
 
+    // FreeRideWatts is the power at the configured cadence. A fake that starts
+    // stopped scales from 90 rpm instead, so a later cadence gives finite power.
+    private double FreeRideReferenceCadenceRpm => Options.CadenceRpm > 0 ? Options.CadenceRpm : 90;
+
     private static byte[] Le16(int value) => [(byte)(value & 0xFF), (byte)((value >> 8) & 0xFF)];
 
     private void OnDisconnected()
     {
+        linkGeneration += 1;
         procedureInProgress = false;
         procedureGeneration += 1;
         if (timer is { } handle) Clock.ClearTimeout(handle);
@@ -223,12 +249,14 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
 
     private void ScheduleNotify()
     {
+        var link = linkGeneration;
         timer = Clock.SetTimeout(() =>
         {
             timer = null;
-            if (!IsConnected) return;
+            if (!IsConnected || link != linkGeneration) return;
             Step(Options.NotifyIntervalMs);
-            ScheduleNotify();
+            // A notification handler may have dropped or replaced the link.
+            if (IsConnected && link == linkGeneration) ScheduleNotify();
         }, Options.NotifyIntervalMs);
     }
 
@@ -238,7 +266,7 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
             ? 0
             : ErgMode && TargetWatts is { } target
                 ? target
-                : Options.FreeRideWatts * Math.Pow(CadenceRpm / Options.CadenceRpm, 2);
+                : Options.FreeRideWatts * Math.Pow(CadenceRpm / FreeRideReferenceCadenceRpm, 2);
         power += (goal - power) * (1 - Math.Exp(-ms / Options.ErgTimeConstantMs));
 
         if (CadenceRpm > 0)

@@ -156,3 +156,16 @@ public class IndoorBikeDataTests
         Assert.Contains("Instantaneous Cadence", error.Message);
     }
 }
+
+public class CyclingPowerFeatureTests
+{
+    // A KICKR CORE on firmware 1.5.36 sends this field as 2 bytes. Its real bytes
+    // were not recorded, so this is a synthetic 2-byte value (wheel and crank
+    // revolution data bits set) that exercises the short-length path.
+    [Fact]
+    public void AcceptsAShortValueAndReadsTheMissingBytesAsZero()
+    {
+        var feature = CyclingPowerFeature.Decode(Hex.FromHex("0c 00"));
+        Assert.Equal(new CyclingPowerFeature(Raw: 12, Octets: 2, WheelRevolutionData: true, CrankRevolutionData: true), feature);
+    }
+}
