@@ -42,7 +42,7 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 ## Desktop app (early)
 
-A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button: there is no Bluetooth code yet, and it does not talk to the website. Builds are unsigned and meant for testing.
+A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button: there is no Bluetooth code yet, and it does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
 
 ### Building it yourself
 
