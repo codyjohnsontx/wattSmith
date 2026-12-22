@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Platform-free Bluetooth trainer code: byte codecs, the Bluetooth interface the
+       operating system adapters implement, capture files and a fake trainer. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WattSmith.Core\WattSmith.Core.csproj" />
+  </ItemGroup>
+</Project>
