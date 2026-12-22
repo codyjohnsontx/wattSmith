@@ -1,0 +1,98 @@
+name: Desktop
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: desktop/global.json
+      - run: dotnet build WattSmith.slnx -c Release
+      - run: dotnet test WattSmith.slnx -c Release --no-build
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: desktop/global.json
+      - run: dotnet build WattSmith.slnx -c Release
+      - run: dotnet test WattSmith.slnx -c Release --no-build
+      - name: Publish the Windows app
+        run: dotnet publish src/WattSmith.Desktop/WattSmith.Desktop.csproj -c Release -r win-x64 --self-contained -o artifacts/WattSmith-windows-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: WattSmith-windows-x64
+          path: desktop/artifacts/WattSmith-windows-x64
+          if-no-files-found: error
+
+  macos:
+    # Each macos workload version needs a specific Xcode and .NET SDK band, so
+    # the SDK, workload and Xcode versions below are pinned. Update them together.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select Xcode 27.3
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 11.0.101
+      - name: Install the macos workload
+        run: dotnet workload install macos --version 11.0.101.2
+      - run: dotnet build WattSmith.slnx -c Release
+      - run: dotnet test WattSmith.slnx -c Release --no-build
+      - name: Build the Mac app
+        run: dotnet build src/WattSmith.Mac/WattSmith.Mac.csproj -c Release
+      - name: Check and zip the app bundle
+        run: |
+          set -euo pipefail
+          app=src/WattSmith.Mac/bin/Release/net11.0-macos/osx-arm64/WattSmith.app
+          plutil -extract NSBluetoothAlwaysUsageDescription raw "$app/Contents/Info.plist"
+          find "$app" -name 'libAvaloniaNative.dylib' | grep -q .
+          codesign --verify --deep --strict --verbose=2 "$app"
+          mkdir -p artifacts
+          # ditto keeps the bundle's permissions and symlinks; a plain zip would not.
+          ditto -c -k --sequesterRsrc --keepParent "$app" artifacts/WattSmith-macos-arm64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          path: desktop/artifacts/WattSmith-macos-arm64.zip
+          # Upload the zip as is so the download is one zip that opens to WattSmith.app.
+          archive: false
+          if-no-files-found: error

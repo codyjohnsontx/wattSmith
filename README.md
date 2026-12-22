@@ -40,6 +40,50 @@ Open `http://localhost:3000`. The credential-free reviewer path is `http://local
 
 Required services and credentials are documented in [`.env.example`](.env.example). GitHub remains the application sign-in provider; Strava is connected separately and can be revoked without changing the Wattsmith account.
 
+## Desktop app (early)
+
+A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button: there is no Bluetooth code yet, and it does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
+
+### Building it yourself
+
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). On Linux or Windows:
+
+```bash
+cd desktop
+dotnet build WattSmith.slnx
+dotnet test WattSmith.slnx
+dotnet run --project src/WattSmith.Desktop
+```
+
+The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
+
+```bash
+cd desktop
+dotnet build src/WattSmith.Mac/WattSmith.Mac.csproj -c Release
+open src/WattSmith.Mac/bin/Release/net11.0-macos/osx-arm64/WattSmith.app
+```
+
+If your Mac cannot run that Xcode, download the build from CI instead.
+
+### Downloading a CI build
+
+The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app on Linux, Windows and macOS for every change under `desktop/`, and attaches the Mac and Windows apps to each run. Downloading them needs a signed-in GitHub account. GitHub keeps them for 90 days.
+
+1. Open the repository's **Actions** tab and choose the **Desktop** workflow.
+2. Open a green run and scroll to **Artifacts** at the bottom of the page.
+3. Download `WattSmith-macos-arm64.zip` (Mac with Apple silicon, macOS 14 or newer) or `WattSmith-windows-x64` (64-bit Windows).
+
+**macOS, first open.** The app has an ad-hoc signature, not an Apple Developer ID, so macOS blocks the first open of a downloaded copy. You only need to do this once per download:
+
+1. Double-click the zip to get `WattSmith.app`. You can move it to Applications.
+2. Double-click `WattSmith.app`. macOS says it could not verify the app. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the WattSmith message. The button is there for about an hour after the blocked open.
+4. Confirm with your password or Touch ID, then click **Open Anyway** in the dialog that follows.
+
+After that, WattSmith opens with a normal double-click.
+
+**Windows, first open.** Unzip the download and run `WattSmith.exe`. If Microsoft Defender SmartScreen says it protected your PC, click **More info**, then **Run anyway**.
+
 ## Strava (optional, off by default)
 
 Strava is off unless `STRAVA_CLIENT_ID` is set. Strava requires a paid Strava subscription for Standard Tier API applications (Extended Access Tier applications are exempt but need Strava's review). Wattsmith would run as a Standard Tier application, so the planned public deployment will run with Strava off. With it off, the Activities page, the Strava connection link in settings, and every `/api/integrations/strava/*` and `/api/activities/*` route are switched off (the routes return `404` with code `strava_disabled`; for `/api/activities/*` that applies to signed-in callers, since anonymous callers get `401` from the auth proxy first). The one exception is disconnecting: `DELETE /api/integrations/strava` stays available, and settings shows a "Disconnect Strava" button to anyone who still has a stored connection, so they can always remove it. The rest of Wattsmith and the `/demo` page work unchanged.

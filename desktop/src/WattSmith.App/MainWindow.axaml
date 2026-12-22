@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WattSmith.App.MainWindow"
+        Title="WattSmith"
+        Width="480" Height="240">
+  <StackPanel Margin="24" Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <Button x:Name="OpenFileButton"
+            Content="Open file"
+            HorizontalAlignment="Center"
+            Click="OnOpenFileClick" />
+    <TextBlock x:Name="SelectedFileText"
+               Text="No file chosen"
+               HorizontalAlignment="Center"
+               TextWrapping="Wrap" />
+  </StackPanel>
+</Window>
