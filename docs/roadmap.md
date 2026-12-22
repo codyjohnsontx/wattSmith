@@ -2,23 +2,22 @@
 
 ## North Star
 
-Wattsmith is an open-source indoor training workspace that runs in the browser:
+Wattsmith is an open-source indoor training workspace. The website builds workouts and analyzes rides; a WattSmith desktop app for Mac and Windows rides them:
 
-`Build or import a structured workout → ride it on a smart trainer in ERG mode → keep the ride as a FIT file and in Wattsmith history → analyze it and turn findings into the next workout`
+`Build or import a structured workout → ride it on a smart trainer in ERG mode in the desktop app → keep the ride as a FIT file → analyze it and turn findings into the next workout`
 
-The first trainer target is the Wahoo KICKR CORE over Web Bluetooth. The current audience is the rider/power user who wants trustworthy structured workouts and analysis without a paid platform. Coach/rider collaboration is a later expansion built on explicit athlete consent and athlete-owned files.
+The first trainer target is the Wahoo KICKR CORE over Bluetooth from the desktop app, with ANT+ next. The desktop plan is tracked on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). The current audience is the rider/power user who wants trustworthy structured workouts and analysis without a paid platform. Coach/rider collaboration is a later expansion built on explicit athlete consent and athlete-owned files.
 
 ## Product Boundaries
 
-Wattsmith builds, imports, and exports structured workouts, is adding smart trainer control to ride them and FIT recording of each ride (ride mode is in progress, see Phase 3.5), and analyzes cycling power data to shape new workouts. It does not replace Strava history or social features, host a virtual world or racing, depend on a paid third-party service for its core path, expose one athlete's Strava API data to another user, or add generative coaching before deterministic calculations are trusted.
+Wattsmith builds, imports, and exports structured workouts, leaves smart trainer control and FIT recording of each ride to the desktop app (see Phase 3.5), and analyzes cycling power data to shape new workouts. It does not replace Strava history or social features, host a virtual world or racing, depend on a paid third-party service for its core path, expose one athlete's Strava API data to another user, or add generative coaching before deterministic calculations are trusted.
 
-Once ride recording ships, the planned default path to Strava is manual: download the `.fit` file and upload it at strava.com. Strava API features (analysis today, upload later) are optional and off unless a deployment configures its own Strava app, because Strava now requires a paid Strava subscription for Standard Tier API applications (Extended Access Tier applications are exempt but need Strava's review). Wattsmith would run as a Standard Tier application, so the planned public deployment will run with Strava off.
+Strava API analysis on the website is optional and off unless a deployment configures its own Strava app, because Strava now requires a paid Strava subscription for Standard Tier API applications (Extended Access Tier applications are exempt but need Strava's review). Wattsmith would run as a Standard Tier application, so the planned public deployment will run with Strava off.
 
 ## External Constraints
 
-- Web Bluetooth runs only in Chromium browsers (Chrome, Edge, Opera, Samsung Internet) on macOS, Windows, ChromeOS and Android, with Linux behind a flag, and only over HTTPS or localhost. Firefox, Safari and iOS have no Web Bluetooth, so every ride page needs a clear fallback, such as the simulated trainer. The chooser must open from a click, and after a page reload it must open again.
 - Only one app may control the KICKR CORE at a time. The rider must close Zwift, the Wahoo app or a head unit that holds control, and the app must notice when another app takes control.
-- Nothing about trainer control is hardware-verified until the owner runs the [hardware test script](hardware-testing.md) on a KICKR CORE. CI covers the engine, codecs and file formats against specifications and a simulated trainer only.
+- Nothing about trainer control is hardware-verified. The next KICKR CORE run is the desktop app's hardware check on the [map](https://github.com/codyjohnsontx/wattSmith/issues/33). CI covers the engine, codecs and file formats against specifications and a simulated trainer only.
 - Standard Tier Strava API applications require a paid Strava subscription; Extended Access Tier applications are exempt. Strava stays off unless `STRAVA_CLIENT_ID` is set.
 - When Strava is on: Strava data is visible only to the connected athlete, and coach views will exclude raw and derived Strava displays unless future written policy approval explicitly permits them.
 - When Strava is on: raw and derived Strava caches expire within seven days. Full history means lazy backward pagination, not eager permanent replication.
@@ -66,25 +65,21 @@ Success gate: every activity uses its historical FTP; only its connected athlete
 
 Success gate: the rider can explain which finding shaped the workout and edit every generated input before saving or exporting.
 
-## Phase 3.5: Ride Mode - In Progress
+## Phase 3.5: Ride Mode - Moved to the Desktop App
 
-Ride structured workouts on a smart trainer from the browser, starting with the Wahoo KICKR CORE. Each item is its own pull request.
+Riding a workout on a smart trainer is planned for a WattSmith desktop app for Mac and Windows, to be written in C# on .NET in a `desktop/` folder of this repo. Neither the folder nor the app exists yet. Bluetooth comes first and ANT+ follows after Bluetooth riding ships. The build order, decisions and open questions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
 
-- Merged: MIT license.
-- Merged: platform-neutral workout engine (`src/lib/ride/engine`) with pause, skip, back, extend, FTP bias, ERG write throttling, and a 1 Hz recorder, plus a seeded simulated trainer with failure injection. A lint rule keeps the engine free of browser and React code so a future phone app can reuse it.
-- Merged: `.zwo`, `.erg` and `.mrc` import into an unsaved builder draft with a warnings report.
-- Merged: FIT encoder that writes a recorded ride as a virtual cycling activity (Strava's Virtual Ride type), with a golden file in `docs/ride-fixtures/`. No page offers the download yet.
-- Merged: Strava off unless `STRAVA_CLIENT_ID` is set.
-- In review: Web Bluetooth trainer layer (FTMS control first, Wahoo proprietary control only as an unsupported, flag-gated fallback) and the `/ride/devices` diagnostics page, in [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20). It merges after the owner's [hardware test](hardware-testing.md) steps 1-10.
-- Planned: `/ride` page with live power, cadence and heart rate against the plan, controls, wake lock, and a crash-recovery buffer.
-- Planned: "Download .fit" on the ride finish screen, with manual upload at strava.com as the free default path to Strava.
-- Planned: saved rides in Postgres with a history list that reuses the activity analysis view.
-- Planned: signed-out `/demo/ride` on the simulated trainer.
-- Planned: free public deployment (Vercel Hobby and Neon Free) with a production `/demo` link.
-- Planned, off by default: Strava API upload of the FIT file, enabled only where a Strava app is configured.
-- Later: ANT+ FE-C trainers behind the same trainer interface, labeled as not hardware-verified until someone with an ANT+ stick confirms it; a Wahoo Cloud API experiment; an iPhone app reusing the engine.
+Merged on the website side:
 
-Success gate: a rider can pick or import a workout, ride it on a KICKR CORE with the trainer following every target, and download a FIT file that Strava accepts as a Virtual Ride, with each step recorded in the [hardware test results](hardware-testing.md#results-matrix).
+- MIT license.
+- Platform-neutral workout engine (`src/lib/ride/engine`) with pause, skip, back, extend, FTP bias, ERG write throttling, and a 1 Hz recorder, plus a seeded simulated trainer with failure injection. The desktop app ports it to C#.
+- `.zwo`, `.erg` and `.mrc` import into an unsaved builder draft with a warnings report.
+- FIT encoder that writes a recorded ride as a virtual cycling activity (Strava's Virtual Ride type), with a golden file in `docs/ride-fixtures/`.
+- Strava off unless `STRAVA_CLIENT_ID` is set.
+
+Not merged: the Web Bluetooth trainer layer and `/ride/devices` diagnostics page in [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20). It stays on its branch as a reference for the C# port.
+
+Planned for the website: free public deployment (Vercel Hobby and Neon Free) with a production `/demo` link.
 
 ## Phase 4: Athlete-Owned Imports and Coaching Foundation
 
