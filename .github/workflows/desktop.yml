@@ -69,10 +69,12 @@ jobs:
       - name: Select Xcode 27.3
         run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
-          global-json-file: desktop/global.json
+          dotnet-version: 11.0.101
       - name: Install the macos workload
-        run: dotnet workload install macos
+        run: dotnet workload install macos --version 11.0.101.2
       - run: dotnet build WattSmith.slnx -c Release
       - run: dotnet test WattSmith.slnx -c Release --no-build
       - name: Build the Mac app
