@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Radios;
 using WattSmith.Ftms.Gatt;
 
 namespace WattSmith.Bluetooth.Windows;
@@ -19,9 +20,36 @@ public sealed class WindowsBluetoothCentral : IBluetoothCentral
     // Keyed by Bluetooth address, so a device keeps one wrapper.
     private readonly Dictionary<ulong, WindowsBluetoothDevice> devices = [];
 
-    // Windows has no permission prompt to wait for, and a scan that cannot run
-    // reports why.
-    public Task WaitReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    // Windows has no permission prompt to wait for: Bluetooth is ready when the
+    // default adapter supports Bluetooth LE and its radio is on.
+    public async Task WaitReadyAsync(CancellationToken cancellationToken = default)
+    {
+        string? problem;
+        try
+        {
+            var adapter = await BluetoothAdapter.GetDefaultAsync().AsTask(cancellationToken);
+            if (adapter is null)
+            {
+                problem = "This computer has no Bluetooth adapter.";
+            }
+            else if (!adapter.IsLowEnergySupported)
+            {
+                problem = "This computer's Bluetooth adapter does not support Bluetooth Low Energy.";
+            }
+            else
+            {
+                var radio = await adapter.GetRadioAsync().AsTask(cancellationToken);
+                problem = radio?.State == RadioState.On
+                    ? null
+                    : "Bluetooth is off. Turn it on in Settings > Bluetooth & devices.";
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            problem = $"Windows could not report the Bluetooth state: {error.Message}";
+        }
+        if (problem is not null) throw new GattException(GattError.Unavailable, problem);
+    }
 
     public async IAsyncEnumerable<IBluetoothDevice> ScanAsync(
         IReadOnlyList<Guid>? serviceFilter,

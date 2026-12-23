@@ -394,6 +394,55 @@ public class KickrCheckTests
     }
 
     [Fact]
+    public void ALinkThatDropsWhileWaitingForPedalingFailsAtOnce()
+    {
+        var h = new Harness(new FakeFtmsOptions { CadenceRpm = 0 });
+        double? droppedAt = null;
+
+        var result = h.Run(eachTick: x =>
+        {
+            if (droppedAt is null && x.Prompts.Contains(RiderPrompt.Pedal))
+            {
+                droppedAt = x.Clock.NowMs;
+                x.Trainer.PowerOff();
+            }
+        });
+
+        Assert.Equal(CheckStatus.Failed, result.Steps[5].Status);
+        Assert.Contains("The link dropped while waiting for the rider to pedal", result.Steps[5].Detail);
+        // It fails within a poll, not after the 60 s pedal wait.
+        Assert.True(h.Clock.NowMs - droppedAt < 10_000, $"Failed {h.Clock.NowMs - droppedAt} ms after the drop.");
+    }
+
+    [Fact]
+    public void SettlingIsJudgedOnAFullThreeSecondWindow()
+    {
+        // A trainer that reaches the target within its first reading.
+        var h = new Harness(new FakeFtmsOptions { ErgTimeConstantMs = 1 });
+
+        var result = h.Run();
+
+        var detail = result.Steps[5].Detail;
+        var match = System.Text.RegularExpressions.Regex.Match(detail, @"within 15 W of 150 W after ([0-9.]+) s");
+        Assert.True(match.Success, detail);
+        Assert.True(double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 3.0, detail);
+    }
+
+    [Fact]
+    public void TakingControlBackAfterTheLimitFailsTheReconnect()
+    {
+        // Slow answers make the commands after the reconnect run past the limit.
+        var h = new Harness(new FakeFtmsOptions { ResponseDelayMs = 2_500 },
+            new KickrCheckOptions { ReconnectTimeoutMs = 15_000 });
+
+        var result = h.Run();
+
+        Assert.Equal(CheckStatus.Failed, result.Steps[8].Status);
+        Assert.Contains("past the 15.0 s limit", result.Steps[8].Detail);
+        Assert.Equal(CheckStatus.Skipped, result.Steps[9].Status);
+    }
+
+    [Fact]
     public void ATrainerThatNeverComesBackFailsTheReconnect()
     {
         var h = new Harness(options: new KickrCheckOptions { ReconnectTimeoutMs = 30_000 });

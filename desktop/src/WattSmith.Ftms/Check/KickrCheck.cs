@@ -489,6 +489,11 @@ public sealed class KickrCheck
         var deadline = clock.NowMs + Options.PedalTimeoutMs;
         while (!IsPedaling && clock.NowMs < deadline)
         {
+            // No readings arrive on a dropped link, so waiting longer cannot help.
+            if (linkLost.Task.IsCompleted)
+            {
+                throw new CheckFailedException("The link dropped while waiting for the rider to pedal.");
+            }
             await Delay(250, ct);
         }
         return IsPedaling;
@@ -593,6 +598,7 @@ public sealed class KickrCheck
                 }
                 var attemptMs = Math.Min(Options.ReconnectAttemptMs, remaining);
                 var connected = false;
+                string? tooLate = null;
                 try
                 {
                     var found = await Timed(token => central.FindKnownDeviceAsync(id, token), attemptMs,
@@ -617,8 +623,15 @@ public sealed class KickrCheck
                         Prompt(RiderPrompt.None, "");
                         await SubscribeAsync(ct);
                         var control = await RequestControlAndStartAsync(ct);
-                        return (CheckStatus.Passed,
-                            $"Reconnected {Seconds(reconnectedAt - droppedAtMs)} s after the drop, on attempt {attempt}. {control}");
+                        // Taking control again counts toward the limit too.
+                        var tookMs = clock.NowMs - droppedAtMs;
+                        if (tookMs <= Options.ReconnectTimeoutMs)
+                        {
+                            return (CheckStatus.Passed,
+                                $"Reconnected {Seconds(reconnectedAt - droppedAtMs)} s after the drop, on attempt {attempt}. {control}");
+                        }
+                        tooLate = $"Reconnected and took control again, but only {Seconds(tookMs)} s after the drop, " +
+                            $"past the {Seconds(Options.ReconnectTimeoutMs)} s limit.";
                     }
                 }
                 catch (Exception error) when (error is GattException or CheckFailedException && !ct.IsCancellationRequested)
@@ -627,6 +640,7 @@ public sealed class KickrCheck
                     if (connected) errorAfterConnecting = error.Message;
                     Log($"Reconnect attempt {attempt} failed: {error.Message}");
                 }
+                if (tooLate is not null) throw new CheckFailedException(tooLate);
                 var wait = ReconnectDelaysMs[Math.Min(attempt - 1, ReconnectDelaysMs.Length - 1)];
                 await Delay(wait, ct);
             }
@@ -771,7 +785,7 @@ public sealed class KickrCheck
         var cadence = judged.Average(s => s.Cadence);
         var text = $"Last {Seconds(Options.JudgeWindowMs)} s: average {average:0} W (low {judged.Min(s => s.Watts)}, " +
             $"high {judged.Max(s => s.Watts)}){(cadence is { } rpm ? $" at {rpm:0} rpm" : ", cadence not reported")}.";
-        var settledAt = SettledAtMs(hold, watts, Options.ToleranceWatts);
+        var settledAt = SettledAtMs(hold, fromMs, watts, Options.ToleranceWatts);
         text += settledAt is { } at
             ? $" The 3 s average first came within {Options.ToleranceWatts:0} W of {watts} W after {Seconds(at - fromMs)} s."
             : $" The 3 s average never came within {Options.ToleranceWatts:0} W of {watts} W.";
@@ -781,10 +795,14 @@ public sealed class KickrCheck
             : (CheckStatus.Warning, text + $" Outside {Options.ToleranceWatts:0} W of the target.");
     }
 
-    private static double? SettledAtMs(List<(double AtMs, int Watts, double? Cadence)> hold, int watts, double tolerance)
+    // The first time a full 3 s window after the target was accepted averaged
+    // within tolerance.
+    private static double? SettledAtMs(
+        List<(double AtMs, int Watts, double? Cadence)> hold, double acceptedAtMs, int watts, double tolerance)
     {
         foreach (var sample in hold)
         {
+            if (sample.AtMs < acceptedAtMs + 3000) continue;
             var window = hold.Where(s => s.AtMs > sample.AtMs - 3000 && s.AtMs <= sample.AtMs).ToList();
             if (Math.Abs(window.Average(s => s.Watts) - watts) <= tolerance) return sample.AtMs;
         }

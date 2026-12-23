@@ -189,6 +189,42 @@ public sealed class KickrCheckWindowTests : IDisposable
         Assert.True(File.Exists(Path.Combine(window.SavedFolder!, "kickr-core-fake-1.0.json")));
     }
 
+    [AvaloniaFact]
+    public void ClosingWithAnUnsavedRunAsksForASecondClose()
+    {
+        var clock = new ManualClock();
+        var trainer = new FakeFtmsDevice(clock);
+        var window = WindowFor(trainer, clock);
+        window.Show();
+        var run = Find<Button>(window, "RunButton");
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        Click(run);
+        _ = new FakeRider(window.CurrentCheck!, trainer, clock);
+
+        // A file where the checks folder was, so nothing can be written there.
+        Directory.Delete(folder, recursive: true);
+        File.WriteAllText(folder, "");
+        try
+        {
+            AdvanceUntil(clock, () => Equals(run.Content, "Run KICKR check"));
+            Assert.Null(window.SavedFolder);
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(closed);
+            Assert.Contains("Close the window again to discard this run", Find<TextBlock>(window, "ResultText").Text);
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(closed);
+        }
+        finally
+        {
+            File.Delete(folder);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

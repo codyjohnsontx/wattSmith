@@ -23,6 +23,8 @@ public partial class KickrCheckWindow : Window
     private CancellationTokenSource? running;
     // A finished run whose files are not on disk yet.
     private (KickrCheckResult Result, string Folder)? unsaved;
+    // Set after a close was refused because of an unsaved run; the next close discards it.
+    private bool discardUnsaved;
     // The window to close once a run that was interrupted by closing has ended.
     private Window? closeAfterRun;
 
@@ -95,6 +97,18 @@ public partial class KickrCheckWindow : Window
             ResultText.Text = "Stopping the check and releasing the trainer.";
             Dispatcher.UIThread.Post(() => running?.Cancel());
         }
+        else if (unsaved is not null && !discardUnsaved)
+        {
+            // A finished run whose files could not be saved: try once more, and
+            // keep the window open unless the rider closes it a second time.
+            SaveFiles();
+            if (unsaved is not null)
+            {
+                e.Cancel = true;
+                discardUnsaved = true;
+                ResultText.Text += " Close the window again to discard this run.";
+            }
+        }
         base.OnClosing(e);
     }
 
@@ -163,6 +177,7 @@ public partial class KickrCheckWindow : Window
         {
             var saved = KickrCheckFiles.Save(run.Result, run.Folder);
             unsaved = null;
+            discardUnsaved = false;
             SavedFolder = saved.Folder;
             ResultText.Text = outcome + (saved.CapturePath is null
                 ? $"The report is saved in {saved.Folder} (no bytes were recorded, so there is no capture)."
@@ -182,7 +197,10 @@ public partial class KickrCheckWindow : Window
         if (SavedFolder is null) return;
         try
         {
-            await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(SavedFolder));
+            if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(SavedFolder)))
+            {
+                ResultText.Text = $"Could not open the folder. It is {SavedFolder}.";
+            }
         }
         catch (Exception ex)
         {
