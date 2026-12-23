@@ -158,10 +158,15 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
 
         var connected = new TaskCompletionSource();
         CancellationTokenRegistration registration = default;
+        // Clears the pending attempt only if it is still this one.
+        void Release()
+        {
+            if (pendingConnect == connected.Task) pendingConnect = null;
+        }
         var handle = Clock.SetTimeout(() =>
         {
             registration.Dispose();
-            pendingConnect = null;
+            Release();
             if (!PoweredOn)
             {
                 connected.TrySetException(new GattException(GattError.ConnectFailed, "Connection attempt failed."));
@@ -173,13 +178,15 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
             ScheduleNotify();
             connected.TrySetResult();
         }, Options.ConnectDelayMs);
+        // Published before Register, which runs the callback at once when the
+        // token was cancelled in the meantime.
+        pendingConnect = connected.Task;
         registration = cancellationToken.Register(() =>
         {
             Clock.ClearTimeout(handle);
-            pendingConnect = null;
+            Release();
             connected.TrySetCanceled(cancellationToken);
         });
-        pendingConnect = connected.Task;
         return connected.Task;
     }
 

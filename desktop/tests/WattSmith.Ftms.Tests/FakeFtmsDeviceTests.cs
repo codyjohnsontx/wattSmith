@@ -53,6 +53,10 @@ public class FakeFtmsDeviceTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
         Assert.False(device.IsConnected);
+
+        // A retry starts a fresh attempt rather than reusing the cancelled one.
+        await Connect(device, clock);
+        Assert.True(device.IsConnected);
     }
 
     [Fact]
