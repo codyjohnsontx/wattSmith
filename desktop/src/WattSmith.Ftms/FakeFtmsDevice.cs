@@ -20,6 +20,8 @@ public sealed record FakeFtmsOptions
     // KICKR CORE 2 does with a stopped flywheel.
     public bool RejectTargetsWhenStopped { get; set; } = true;
     public bool WithFtms { get; set; } = true;
+    // Cadence is an optional field of Indoor Bike Data.
+    public bool WithCadence { get; set; } = true;
     public bool WithWahooCharacteristic { get; set; } = true;
 }
 
@@ -75,7 +77,7 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
             // Cadence (bit 1) and power measurement (bit 14); power target (bit 3)
             // and indoor bike simulation (bit 13).
             new FakeCharacteristic(Characteristics.FitnessMachineFeature, readOnly, this,
-                onRead: () => [0x02, 0x40, 0, 0, 0x08, 0x20, 0, 0]),
+                onRead: () => [(byte)(Options.WithCadence ? 0x02 : 0), 0x40, 0, 0, 0x08, 0x20, 0, 0]),
             indoorBikeData,
             new FakeCharacteristic(Characteristics.SupportedPowerRange, readOnly, this,
                 onRead: () => [.. Le16(range.MinWatts), .. Le16(range.MaxWatts), .. Le16(range.IncrementWatts)]),
@@ -289,10 +291,13 @@ public sealed class FakeFtmsDevice : IBluetoothDevice
 
         var watts = (int)JsMath.Round(power);
         var speed = (int)JsMath.Round(CadenceRpm / 90 * 3000);
-        // Flags 0x0044: speed (bit 0 clear), instantaneous cadence, instantaneous power.
+        // Flags 0x0044: speed (bit 0 clear), instantaneous cadence, instantaneous
+        // power. Without cadence, bit 2 is clear and the field is left out.
         if (!SilentIndoorBikeData)
         {
-            indoorBikeData.Push([0x44, 0x00, .. Le16(speed), .. Le16((int)JsMath.Round(CadenceRpm * 2)), .. Le16(watts)]);
+            indoorBikeData.Push(Options.WithCadence
+                ? [0x44, 0x00, .. Le16(speed), .. Le16((int)JsMath.Round(CadenceRpm * 2)), .. Le16(watts)]
+                : [0x40, 0x00, .. Le16(speed), .. Le16(watts)]);
         }
         // Flags 0x0020: crank revolution data.
         powerMeasurement.Push([0x20, 0x00, .. Le16(watts), .. Le16(crankRevolutions), .. Le16(crankEventTime1024)]);

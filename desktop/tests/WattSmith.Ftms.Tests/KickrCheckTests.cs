@@ -164,6 +164,40 @@ public class KickrCheckTests
     }
 
     [Fact]
+    public void ATrainerThatSendsNoCadenceCanStillPass()
+    {
+        var h = new Harness(new FakeFtmsOptions { WithCadence = false });
+
+        var result = h.Run();
+
+        Assert.True(result.Passed, result.Report);
+        foreach (var hold in new[] { 5, 6, 9 })
+        {
+            Assert.Contains("cadence not reported", result.Steps[hold].Detail);
+            Assert.DoesNotContain("No pedaling seen", result.Steps[hold].Detail);
+        }
+    }
+
+    [Fact]
+    public void WithoutCadenceARiderWhoHasNotStartedIsStillAskedToPedal()
+    {
+        var h = new Harness(new FakeFtmsOptions { WithCadence = false, CadenceRpm = 0 });
+        var asked = false;
+
+        var result = h.Run(eachTick: x =>
+        {
+            if (!asked && x.Prompts.Contains(RiderPrompt.Pedal))
+            {
+                asked = true;
+                x.Clock.SetTimeout(() => x.Trainer.CadenceRpm = 90, 5_000);
+            }
+        });
+
+        Assert.True(result.Passed, result.Report);
+        Assert.Single(h.Trainer.Writes, w => Hex.ToHex(w) == "05 96 00");
+    }
+
+    [Fact]
     public void AfterTheReconnectTheRiderIsAskedToPedalBeforeTheTargetIsSent()
     {
         var h = new Harness();

@@ -28,7 +28,7 @@ public sealed class KickrCheck
     private readonly object gate = new();
     private readonly List<string> log = [];
     private readonly List<string> serviceLines = [];
-    private readonly List<(double AtMs, int Watts, double Cadence)> samples = [];
+    private readonly List<(double AtMs, int Watts, double? Cadence)> samples = [];
     private readonly List<(IGattCharacteristic Characteristic, EventHandler<GattValueChangedEventArgs> Handler)> subscriptions = [];
     private readonly CheckStep[] steps;
 
@@ -494,11 +494,13 @@ public sealed class KickrCheck
         return IsPedaling;
     }
 
+    // Cadence is optional in Indoor Bike Data. A trainer that does not send it
+    // counts as pedaled when it reports power.
     private bool IsPedaling
     {
         get
         {
-            lock (gate) return latestCadence > 0;
+            lock (gate) return (latestCadence ?? latestPower) > 0;
         }
     }
 
@@ -733,7 +735,7 @@ public sealed class KickrCheck
                         var data = IndoorBikeData.Decode(value);
                         latestPower = data.PowerWatts ?? latestPower;
                         latestCadence = data.CadenceRpm ?? latestCadence;
-                        if (data.PowerWatts is { } watts) samples.Add((clock.NowMs, watts, data.CadenceRpm ?? 0));
+                        if (data.PowerWatts is { } watts) samples.Add((clock.NowMs, watts, latestCadence));
                         reading = new LiveReadingEventArgs(latestPower, latestCadence);
                         break;
                     case CharacteristicName.ControlPointResponse:
@@ -758,7 +760,7 @@ public sealed class KickrCheck
 
     private (CheckStatus, string) Judge(int watts, double fromMs, double toMs)
     {
-        List<(double AtMs, int Watts, double Cadence)> hold;
+        List<(double AtMs, int Watts, double? Cadence)> hold;
         lock (gate) hold = samples.Where(s => s.AtMs >= fromMs && s.AtMs <= toMs).ToList();
         var judged = hold.Where(s => s.AtMs >= toMs - Options.JudgeWindowMs).ToList();
         if (judged.Count == 0)
@@ -768,7 +770,7 @@ public sealed class KickrCheck
         var average = judged.Average(s => s.Watts);
         var cadence = judged.Average(s => s.Cadence);
         var text = $"Last {Seconds(Options.JudgeWindowMs)} s: average {average:0} W (low {judged.Min(s => s.Watts)}, " +
-            $"high {judged.Max(s => s.Watts)}) at {cadence:0} rpm.";
+            $"high {judged.Max(s => s.Watts)}){(cadence is { } rpm ? $" at {rpm:0} rpm" : ", cadence not reported")}.";
         var settledAt = SettledAtMs(hold, watts, Options.ToleranceWatts);
         text += settledAt is { } at
             ? $" The 3 s average first came within {Options.ToleranceWatts:0} W of {watts} W after {Seconds(at - fromMs)} s."
@@ -779,7 +781,7 @@ public sealed class KickrCheck
             : (CheckStatus.Warning, text + $" Outside {Options.ToleranceWatts:0} W of the target.");
     }
 
-    private static double? SettledAtMs(List<(double AtMs, int Watts, double Cadence)> hold, int watts, double tolerance)
+    private static double? SettledAtMs(List<(double AtMs, int Watts, double? Cadence)> hold, int watts, double tolerance)
     {
         foreach (var sample in hold)
         {
