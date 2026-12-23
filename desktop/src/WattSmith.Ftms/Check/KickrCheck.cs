@@ -571,6 +571,8 @@ public sealed class KickrCheck
     {
         var trainer = device!;
         var id = trainer.Id;
+        var lastError = "";
+        string? errorAfterConnecting = null;
         var plugIn = clock.SetTimeout(
             () => Prompt(RiderPrompt.PlugIn, "Plug the trainer back in now. The app reconnects by itself."),
             Math.Max(0, droppedAtMs + Options.OutageMs - clock.NowMs));
@@ -581,16 +583,21 @@ public sealed class KickrCheck
                 var remaining = droppedAtMs + Options.ReconnectTimeoutMs - clock.NowMs;
                 if (remaining <= 0)
                 {
-                    throw new CheckFailedException(
-                        $"Did not reconnect within {Seconds(Options.ReconnectTimeoutMs)} s of the drop ({attempt - 1} attempt(s)).");
+                    throw new CheckFailedException(errorAfterConnecting is not null
+                        ? $"Reconnected, but could not take control again within {Seconds(Options.ReconnectTimeoutMs)} s of the drop " +
+                            $"({attempt - 1} attempt(s)). Last error: {errorAfterConnecting}"
+                        : $"Did not reconnect within {Seconds(Options.ReconnectTimeoutMs)} s of the drop ({attempt - 1} attempt(s)). " +
+                            $"Last error: {lastError}");
                 }
                 var attemptMs = Math.Min(Options.ReconnectAttemptMs, remaining);
+                var connected = false;
                 try
                 {
                     var found = await Timed(token => central.FindKnownDeviceAsync(id, token), attemptMs,
                         "Finding the trainer timed out.", ct);
                     if (found is null)
                     {
+                        lastError = "The trainer is not in range.";
                         Log($"Reconnect attempt {attempt}: the trainer is not in range yet.");
                     }
                     else
@@ -602,6 +609,7 @@ public sealed class KickrCheck
                             device = found;
                         }
                         await ConnectOnceAsync(trainer, attemptMs, ct);
+                        connected = true;
                         var reconnectedAt = clock.NowMs;
                         Log($"Reconnect attempt {attempt}: connected.");
                         Prompt(RiderPrompt.None, "");
@@ -613,6 +621,8 @@ public sealed class KickrCheck
                 }
                 catch (Exception error) when (error is GattException or CheckFailedException && !ct.IsCancellationRequested)
                 {
+                    lastError = error.Message;
+                    if (connected) errorAfterConnecting = error.Message;
                     Log($"Reconnect attempt {attempt} failed: {error.Message}");
                 }
                 var wait = ReconnectDelaysMs[Math.Min(attempt - 1, ReconnectDelaysMs.Length - 1)];

@@ -339,6 +339,23 @@ public class KickrCheckTests
     }
 
     [Fact]
+    public void ControlTakenByAnotherAppDuringTheOutageIsNamedAsTheCause()
+    {
+        var h = new Harness(options: new KickrCheckOptions { ReconnectTimeoutMs = 30_000 });
+
+        var result = h.Run(eachTick: x =>
+        {
+            if (!x.Trainer.PoweredOn) x.Trainer.ControlHeldElsewhere = true;
+        });
+
+        Assert.Equal(CheckStatus.Failed, result.Steps[8].Status);
+        Assert.Contains("Reconnected, but could not take control again", result.Steps[8].Detail);
+        Assert.Contains("control not permitted", result.Steps[8].Detail);
+        Assert.DoesNotContain("Did not reconnect", result.Steps[8].Detail);
+        Assert.Equal(CheckStatus.Skipped, result.Steps[9].Status);
+    }
+
+    [Fact]
     public void ControlHeldByAnotherAppFailsTakeControl()
     {
         var h = new Harness();
