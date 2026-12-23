@@ -4,8 +4,10 @@
     <Project Path="src/WattSmith.Core/WattSmith.Core.csproj" />
     <Project Path="src/WattSmith.App/WattSmith.App.csproj" />
     <Project Path="src/WattSmith.Desktop/WattSmith.Desktop.csproj" />
+    <Project Path="src/WattSmith.Ftms/WattSmith.Ftms.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/WattSmith.App.Tests/WattSmith.App.Tests.csproj" />
+    <Project Path="tests/WattSmith.Ftms.Tests/WattSmith.Ftms.Tests.csproj" />
   </Folder>
 </Solution>

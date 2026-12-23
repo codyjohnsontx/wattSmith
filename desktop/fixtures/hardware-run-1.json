@@ -1,0 +1,34 @@
+{
+  "description": "Values a KICKR CORE on firmware 1.5.36 sent during the first hardware run, as written down from the diagnostics page at the time. Only values whose bytes were recorded in full are listed under notifications; the rest are notes. A full byte capture from that trainer will be committed as kickr-core-<firmware>.json.",
+  "device": "KICKR CORE",
+  "firmware": "1.5.36",
+  "notifications": [
+    {
+      "name": "Indoor Bike Data at rest: speed, cadence and power fields all zero",
+      "characteristic": "indoorBikeData",
+      "hex": "44 00 00 00 00 00 00 00",
+      "expected": {
+        "moreData": false,
+        "speedKmh": 0,
+        "cadenceRpm": 0,
+        "powerWatts": 0
+      }
+    },
+    {
+      "name": "Control point answer to Start or Resume: success",
+      "characteristic": "controlPointResponse",
+      "hex": "80 07 01",
+      "expected": {
+        "requestOpCode": 7,
+        "resultCode": 1,
+        "result": "success",
+        "parameter": []
+      }
+    }
+  ],
+  "notes": [
+    "Supported Power Range read as 0 to 2000 W in 1 W steps.",
+    "A Cycling Power Measurement began 34 00 (accumulated torque, wheel and crank revolution data); the rest of its bytes were not written down.",
+    "Cycling Power Feature came back as 2 bytes, not the 4 the specification defines. The two bytes were not recorded."
+  ]
+}
