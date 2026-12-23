@@ -185,6 +185,9 @@ public partial class KickrCheckWindow : Window
         }
         catch (Exception ex)
         {
+            // The discard warning is replaced below, so the next close must try
+            // to save again before it can discard.
+            discardUnsaved = false;
             ResultText.Text = $"{outcome}The run finished, but its files could not be saved in {run.Folder}: {ex.Message} " +
                 "Keep this window open and click \"Save the files again\".";
         }

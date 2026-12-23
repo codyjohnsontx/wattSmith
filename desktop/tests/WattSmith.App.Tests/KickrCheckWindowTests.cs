@@ -225,6 +225,50 @@ public sealed class KickrCheckWindowTests : IDisposable
         }
     }
 
+    [AvaloniaFact]
+    public void AFailedSaveAgainAfterARefusedCloseStillAsksBeforeDiscarding()
+    {
+        var clock = new ManualClock();
+        var trainer = new FakeFtmsDevice(clock);
+        var window = WindowFor(trainer, clock);
+        window.Show();
+        var run = Find<Button>(window, "RunButton");
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        Click(run);
+        _ = new FakeRider(window.CurrentCheck!, trainer, clock);
+
+        Directory.Delete(folder, recursive: true);
+        File.WriteAllText(folder, "");
+        try
+        {
+            AdvanceUntil(clock, () => Equals(run.Content, "Run KICKR check"));
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(closed);
+
+            // The rider tries "Save the files again", and it fails again.
+            Click(Find<Button>(window, "SaveAgainButton"));
+            Assert.Null(window.SavedFolder);
+
+            // The next close is refused again and warns once more.
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(closed);
+            Assert.Contains("Close the window again to discard this run", Find<TextBlock>(window, "ResultText").Text);
+        }
+        finally
+        {
+            File.Delete(folder);
+        }
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        // That close tried to save again (the run's folder is gone with the old
+        // checks folder, so it failed) and then let the rider discard it.
+        Assert.True(closed);
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
