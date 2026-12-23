@@ -19,6 +19,10 @@ public sealed class WindowsBluetoothCentral : IBluetoothCentral
     // Keyed by Bluetooth address, so a device keeps one wrapper.
     private readonly Dictionary<ulong, WindowsBluetoothDevice> devices = [];
 
+    // Windows has no permission prompt to wait for, and a scan that cannot run
+    // reports why.
+    public Task WaitReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     public async IAsyncEnumerable<IBluetoothDevice> ScanAsync(
         IReadOnlyList<Guid>? serviceFilter,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -58,7 +62,14 @@ public sealed class WindowsBluetoothCentral : IBluetoothCentral
 
         watcher.Received += OnReceived;
         watcher.Stopped += OnStopped;
-        watcher.Start();
+        try
+        {
+            watcher.Start();
+        }
+        catch (Exception error)
+        {
+            throw new GattException(GattError.Unavailable, $"The Bluetooth scan did not start: {error.Message}");
+        }
         try
         {
             while (true)
@@ -90,7 +101,8 @@ public sealed class WindowsBluetoothCentral : IBluetoothCentral
     public async Task<IBluetoothDevice?> FindKnownDeviceAsync(string id, CancellationToken cancellationToken = default)
     {
         if (!ulong.TryParse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var address)) return null;
-        using (var known = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(cancellationToken))
+        using (var known = await WinRtErrors.Translate("Finding the trainer",
+            () => BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(cancellationToken)))
         {
             if (known is not null)
             {

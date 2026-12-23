@@ -6,7 +6,6 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using WattSmith.Core.Timing;
-using WattSmith.Ftms;
 using WattSmith.Ftms.Check;
 using WattSmith.Ftms.Gatt;
 
@@ -22,6 +21,10 @@ public partial class KickrCheckWindow : Window
     private readonly Func<DateTimeOffset> now;
     private IBluetoothCentral? central;
     private CancellationTokenSource? running;
+    // A finished run whose files are not on disk yet.
+    private (KickrCheckResult Result, string Folder)? unsaved;
+    // The window to close once a run that was interrupted by closing has ended.
+    private Window? closeAfterRun;
 
     public KickrCheckWindow()
         : this(AppServices.CreateBluetoothCentral, new DispatcherClock(), AppServices.ChecksFolder, AppServices.BluetoothDescription)
@@ -47,11 +50,14 @@ public partial class KickrCheckWindow : Window
         BluetoothText.Text = $"Bluetooth: {bluetoothDescription}.";
         if (createCentral is null)
         {
-            UseFakeTrainerCheckBox.IsChecked = true;
-            UseFakeTrainerCheckBox.IsEnabled = false;
-            BluetoothText.Text += " This build has no Bluetooth adapter, so only the fake trainer is available.";
+            RunButton.IsEnabled = false;
+            ShowEveryDeviceCheckBox.IsEnabled = false;
+            BluetoothText.Text += " This build has no Bluetooth adapter, so the check cannot run.";
         }
     }
+
+    // The run in progress, or the last one.
+    public KickrCheck? CurrentCheck { get; private set; }
 
     // The folder of the last saved report, once a run finished.
     public string? SavedFolder { get; private set; }
@@ -72,26 +78,45 @@ public partial class KickrCheckWindow : Window
             // An exception must not escape an async void handler, or it can close the app.
             ResultText.Text = $"The check could not run: {ex.Message}";
         }
+        var closing = closeAfterRun;
+        closeAfterRun = null;
+        if (unsaved is null) closing?.Close();
+    }
+
+    // Closing during a run stops the script first, so the trainer is released
+    // and the files are saved. A cancelled close of the main window or the app
+    // is finished by closing the main window.
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (running is not null)
+        {
+            e.Cancel = true;
+            closeAfterRun = e.CloseReason == WindowCloseReason.WindowClosing ? closeAfterRun ?? this : Owner as Window ?? this;
+            ResultText.Text = "Stopping the check and releasing the trainer.";
+            Dispatcher.UIThread.Post(() => running?.Cancel());
+        }
+        base.OnClosing(e);
     }
 
     private async Task RunCheckAsync()
     {
-        var runOptions = options with { ShowEveryDevice = ShowEveryDeviceCheckBox.IsChecked == true };
-        FakeFtmsDevice? fake = null;
-        IBluetoothCentral target;
-        if (UseFakeTrainerCheckBox.IsChecked == true)
+        if (createCentral is null) return;
+        string folder;
+        try
         {
-            fake = new FakeFtmsDevice(clock);
-            target = FakeBluetoothCentral.WithTrainer(clock, fake);
+            folder = KickrCheckFiles.CreateFolder(checksFolder, now());
         }
-        else
+        catch (Exception ex)
         {
-            // One adapter per window: on the Mac it owns the system Bluetooth manager.
-            target = central ??= createCentral!();
+            ResultText.Text = $"The check did not start, because its files cannot be saved in {checksFolder}: {ex.Message}";
+            return;
         }
 
-        var check = new KickrCheck(target, clock, runOptions, UserAgent(fake is not null), now);
-        if (fake is not null) _ = new FakeRider(check, fake, clock);
+        var runOptions = options with { ShowEveryDevice = ShowEveryDeviceCheckBox.IsChecked == true };
+        // One adapter per window: on the Mac it owns the system Bluetooth manager.
+        central ??= createCentral();
+        var check = new KickrCheck(central, clock, runOptions, UserAgent(), now);
+        CurrentCheck = check;
         check.StepChanged += (_, _) => OnUi(() => ShowSteps(check));
         check.LogAdded += (_, args) => OnUi(() => AppendLog(args.Line));
         check.PromptChanged += (_, args) => OnUi(() => ShowPrompt(args.Text));
@@ -100,8 +125,8 @@ public partial class KickrCheckWindow : Window
         running = new CancellationTokenSource();
         RunButton.Content = "Stop";
         ShowEveryDeviceCheckBox.IsEnabled = false;
-        UseFakeTrainerCheckBox.IsEnabled = false;
         OpenFolderButton.IsVisible = false;
+        SaveAgainButton.IsVisible = false;
         LogBox.Text = "";
         ResultText.Text = "Running.";
         LiveText.Text = "Power -, cadence -";
@@ -118,18 +143,36 @@ public partial class KickrCheckWindow : Window
             running = null;
             RunButton.Content = "Run KICKR check";
             ShowEveryDeviceCheckBox.IsEnabled = true;
-            UseFakeTrainerCheckBox.IsEnabled = createCentral is not null;
             ShowPrompt("");
         }
         ShowSteps(check);
 
-        var saved = KickrCheckFiles.Save(result, checksFolder, now());
-        SavedFolder = saved.Folder;
-        var files = saved.CapturePath is null
-            ? $"The report is saved in {saved.Folder} (no bytes were recorded, so there is no capture)."
-            : $"The report and the byte capture are saved in {saved.Folder}.";
-        ResultText.Text = (result.Passed ? "Check passed. " : "Check not passed. ") + files;
-        OpenFolderButton.IsVisible = true;
+        unsaved = (result, folder);
+        SaveFiles();
+    }
+
+    private void OnSaveAgainClick(object? sender, RoutedEventArgs e) => SaveFiles();
+
+    private void SaveFiles()
+    {
+        if (unsaved is not { } run) return;
+        var outcome = DescribeOutcome(run.Result);
+        try
+        {
+            var saved = KickrCheckFiles.Save(run.Result, run.Folder);
+            unsaved = null;
+            SavedFolder = saved.Folder;
+            ResultText.Text = outcome + (saved.CapturePath is null
+                ? $"The report is saved in {saved.Folder} (no bytes were recorded, so there is no capture)."
+                : $"The report and the byte capture are saved in {saved.Folder}.");
+        }
+        catch (Exception ex)
+        {
+            ResultText.Text = $"{outcome}The run finished, but its files could not be saved in {run.Folder}: {ex.Message} " +
+                "Keep this window open and click \"Save the files again\".";
+        }
+        SaveAgainButton.IsVisible = unsaved is not null;
+        OpenFolderButton.IsVisible = unsaved is null;
     }
 
     private async void OnOpenFolderClick(object? sender, RoutedEventArgs e)
@@ -169,11 +212,17 @@ public partial class KickrCheckWindow : Window
         LogBox.CaretIndex = LogBox.Text.Length;
     }
 
-    private string UserAgent(bool fake)
+    private string UserAgent()
     {
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "unknown";
-        var bluetooth = fake ? "fake trainer" : bluetoothDescription;
-        return $"WattSmith desktop {version} ({RuntimeInformation.OSDescription}; {bluetooth})";
+        return $"WattSmith desktop {version} ({RuntimeInformation.OSDescription}; {bluetoothDescription})";
+    }
+
+    private static string DescribeOutcome(KickrCheckResult result)
+    {
+        var warnings = string.Concat(CheckOutcome.Warnings(result.Steps).Select(w => $"Warning: {w}\n"));
+        var headline = $"Result: {CheckOutcome.Describe(result.Steps)}.";
+        return warnings.Length == 0 ? headline + " " : $"{headline}\n{warnings}";
     }
 
     private static string DescribeReading(LiveReadingEventArgs reading) =>
@@ -184,7 +233,7 @@ public partial class KickrCheckWindow : Window
     {
         CheckStatus.Running => "running",
         CheckStatus.Passed => "passed",
-        CheckStatus.Warning => "passed with a warning",
+        CheckStatus.Warning => "completed with a warning",
         CheckStatus.Failed => "failed",
         CheckStatus.Skipped => "skipped",
         _ => "waiting",

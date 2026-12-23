@@ -34,5 +34,10 @@ public partial class MainWindow : Window
         SelectedFileText.Text = files.Count > 0 ? files[0].Name : "No file chosen";
     }
 
-    private void OnKickrCheckClick(object? sender, RoutedEventArgs e) => new KickrCheckWindow().Show(this);
+    // One check window at a time: two would compete for the same trainer.
+    private void OnKickrCheckClick(object? sender, RoutedEventArgs e)
+    {
+        if (OwnedWindows.OfType<KickrCheckWindow>().FirstOrDefault() is { } open) open.Activate();
+        else new KickrCheckWindow().Show(this);
+    }
 }

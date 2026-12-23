@@ -71,6 +71,11 @@ public interface IBluetoothDevice
 
 public interface IBluetoothCentral
 {
+    // Completes when Bluetooth can be used, waiting while the user answers a
+    // permission prompt. Throws GattException with GattError.Unavailable when
+    // Bluetooth is off or not allowed.
+    Task WaitReadyAsync(CancellationToken cancellationToken = default);
+
     // Nearby devices advertising any of serviceFilter, as they are found, until
     // cancelled. A null or empty filter lists every nearby device.
     IAsyncEnumerable<IBluetoothDevice> ScanAsync(

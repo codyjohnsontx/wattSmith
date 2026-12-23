@@ -4,8 +4,7 @@ namespace WattSmith.Ftms.Check;
 
 // Does what the KICKR check asks of the rider, on a FakeFtmsDevice: when asked
 // to unplug, it powers the fake off UnplugAfterMs later and back on after the
-// outage. Pedaling is the fake's own cadence. Used by the tests and by the
-// app's no-hardware mode.
+// outage. Pedaling is the fake's own cadence. Used by the tests.
 public sealed class FakeRider
 {
     private readonly FakeFtmsDevice trainer;

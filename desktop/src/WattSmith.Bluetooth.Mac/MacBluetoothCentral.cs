@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using CoreBluetooth;
@@ -14,13 +15,13 @@ namespace WattSmith.Bluetooth.Mac;
 public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCentral
 {
     private const double ReadyTimeoutMs = 10_000;
+    private const int ReadyPollMs = 250;
     private const double FindByScanMs = 10_000;
 
     private readonly DispatchQueue queue = new("com.wattsmith.bluetooth");
     private readonly CBCentralManager manager;
     // Keyed by the peripheral's identifier, so a device keeps one wrapper.
     private readonly Dictionary<string, MacBluetoothDevice> devices = [];
-    private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Action<MacBluetoothDevice>? onDiscovered;
 
     public MacBluetoothCentral()
@@ -31,6 +32,37 @@ public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCe
     internal DispatchQueue Queue => queue;
 
     internal CBCentralManager Manager => manager;
+
+    // Reads the manager's state on every call, so Bluetooth switched off since
+    // the last run is noticed. There is no time limit while the permission
+    // prompt is open.
+    public async Task WaitReadyAsync(CancellationToken cancellationToken = default)
+    {
+        var decided = Stopwatch.StartNew();
+        while (true)
+        {
+            var state = await OnQueue(() => manager.State);
+            var undecided = CBManager.Authorization == CBManagerAuthorization.NotDetermined;
+            if (undecided) decided.Restart();
+            switch (state)
+            {
+                case CBManagerState.PoweredOn:
+                    return;
+                case CBManagerState.PoweredOff:
+                    throw new GattException(GattError.Unavailable, "Bluetooth is off. Turn it on in System Settings > Bluetooth.");
+                case CBManagerState.Unsupported:
+                    throw new GattException(GattError.Unavailable, "This Mac does not support Bluetooth Low Energy.");
+                case CBManagerState.Unauthorized when !undecided:
+                    throw new GattException(GattError.Unavailable,
+                        "WattSmith may not use Bluetooth. Allow it in System Settings > Privacy & Security > Bluetooth, then run the check again.");
+            }
+            if (decided.ElapsedMilliseconds >= ReadyTimeoutMs)
+            {
+                throw new GattException(GattError.Unavailable, $"Bluetooth did not become ready (state {state}).");
+            }
+            await Task.Delay(ReadyPollMs, cancellationToken);
+        }
+    }
 
     public async IAsyncEnumerable<IBluetoothDevice> ScanAsync(
         IReadOnlyList<Guid>? serviceFilter,
@@ -104,9 +136,9 @@ public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCe
         return null;
     }
 
+    // Required by the delegate. WaitReadyAsync reads the current state instead.
     public override void UpdatedState(CBCentralManager central)
     {
-        if (central.State == CBManagerState.PoweredOn) ready.TrySetResult();
     }
 
     public override void DiscoveredPeripheral(
@@ -157,25 +189,4 @@ public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCe
 
     private MacBluetoothDevice? Find(CBPeripheral peripheral) =>
         devices.GetValueOrDefault(peripheral.Identifier.AsString());
-
-    private async Task WaitReadyAsync(CancellationToken cancellationToken)
-    {
-        if (ready.Task.IsCompleted) return;
-        try
-        {
-            await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(ReadyTimeoutMs), cancellationToken);
-        }
-        catch (TimeoutException)
-        {
-            var state = await OnQueue(() => manager.State);
-            throw new GattException(GattError.Unavailable, state switch
-            {
-                CBManagerState.Unauthorized =>
-                    "WattSmith may not use Bluetooth. Allow it in System Settings > Privacy & Security > Bluetooth, then run the check again.",
-                CBManagerState.PoweredOff => "Bluetooth is off. Turn it on in System Settings > Bluetooth.",
-                CBManagerState.Unsupported => "This Mac does not support Bluetooth Low Energy.",
-                _ => $"Bluetooth did not become ready (state {state}).",
-            });
-        }
-    }
 }

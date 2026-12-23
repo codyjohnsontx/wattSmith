@@ -8,12 +8,14 @@ namespace WattSmith.Ftms;
 // A device a FakeBluetoothCentral advertises, with the services it advertises.
 public sealed record FakeAdvertisement(IBluetoothDevice Device, IReadOnlyList<Guid> AdvertisedServices);
 
-// A software Bluetooth central for tests and the app's no-hardware mode. A scan
-// reports each advertisement once, AdvertiseIntervalMs apart in list order, on
-// the injected clock.
+// A software Bluetooth central for tests. A scan reports each advertisement once,
+// AdvertiseIntervalMs apart in list order, on the injected clock.
 public sealed class FakeBluetoothCentral(IClock clock, IReadOnlyList<FakeAdvertisement> advertisements) : IBluetoothCentral
 {
     public double AdvertiseIntervalMs { get; set; } = 300;
+
+    // What WaitReadyAsync waits for. Fault it to act as a Mac with Bluetooth off.
+    public Task Ready { get; set; } = Task.CompletedTask;
 
     // A FakeFtmsDevice advertising the Fitness Machine service, next to a
     // device that is not a trainer, as a "show every device" scan would see.
@@ -24,6 +26,8 @@ public sealed class FakeBluetoothCentral(IClock clock, IReadOnlyList<FakeAdverti
             new FakeAdvertisement(trainer,
                 trainer.Options.WithFtms ? [Services.FitnessMachine, Services.CyclingPower] : [Services.CyclingPower]),
         ]);
+
+    public Task WaitReadyAsync(CancellationToken cancellationToken = default) => Ready.WaitAsync(cancellationToken);
 
     public async IAsyncEnumerable<IBluetoothDevice> ScanAsync(
         IReadOnlyList<Guid>? serviceFilter,

@@ -89,11 +89,26 @@ public sealed record KickrCheckOptions
     public double ReconnectHoldMs { get; init; } = 20_000;
 }
 
+// The headline of a run. Only a run with no warnings and no failures passed.
+public static class CheckOutcome
+{
+    public static string Describe(IReadOnlyList<CheckStep> steps)
+    {
+        if (steps.All(s => s.Status == CheckStatus.Passed)) return "passed";
+        return steps.All(s => s.Status is CheckStatus.Passed or CheckStatus.Warning) ? "Completed with warnings" : "not passed";
+    }
+
+    public static IEnumerable<string> Warnings(IReadOnlyList<CheckStep> steps) =>
+        steps.Where(s => s.Status == CheckStatus.Warning).Select(s => $"{s.Title}: {s.Detail}");
+}
+
 public sealed record KickrCheckResult(
-    bool Passed,
     IReadOnlyList<CheckStep> Steps,
     string Report,
     // Null when nothing was recorded.
-    CaptureFile? Capture);
+    CaptureFile? Capture)
+{
+    public bool Passed => Steps.All(s => s.Status == CheckStatus.Passed);
+}
 
 internal sealed class CheckFailedException(string message) : Exception(message);

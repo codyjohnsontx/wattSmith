@@ -128,8 +128,7 @@ public sealed class KickrCheck
             await ReleaseAsync();
             Prompt(RiderPrompt.None, "");
         }
-        var passed = steps.All(s => s.Status is CheckStatus.Passed or CheckStatus.Warning);
-        return new KickrCheckResult(passed, steps, BuildReport(passed), BuildCapture());
+        return new KickrCheckResult(steps, BuildReport(), BuildCapture());
     }
 
     private async Task RunStepsAsync(CancellationToken ct)
@@ -181,6 +180,7 @@ public sealed class KickrCheck
 
     private async Task<(CheckStatus, string)> ScanAsync(CancellationToken ct)
     {
+        await central.WaitReadyAsync(ct);
         IReadOnlyList<Guid>? filter = Options.ShowEveryDevice ? null : [Services.FitnessMachine];
         var windowMs = Options.ShowEveryDevice ? Options.ShowEveryDeviceScanMs : Options.ScanTimeoutMs;
         Log(Options.ShowEveryDevice
@@ -211,22 +211,18 @@ public sealed class KickrCheck
         }
         ct.ThrowIfCancellationRequested();
 
-        if (Options.ShowEveryDevice)
+        device = Options.ShowEveryDevice
+            ? seen.FirstOrDefault(d => d.Name?.Contains(Options.TrainerNameHint, StringComparison.OrdinalIgnoreCase) == true)
+            : seen.FirstOrDefault();
+        if (device is null)
         {
-            device = seen.FirstOrDefault(d =>
-                d.Name?.Contains(Options.TrainerNameHint, StringComparison.OrdinalIgnoreCase) == true);
-            if (device is null)
-            {
-                throw new CheckFailedException(
-                    $"No device named \"{Options.TrainerNameHint}\" among the {seen.Count} nearby device(s) seen. " +
-                    "Is the trainer plugged in and not connected to another app?");
-            }
-        }
-        else
-        {
-            device = seen.FirstOrDefault() ?? throw new CheckFailedException(
-                $"No trainer advertising the Fitness Machine service within {Seconds(windowMs)} s. " +
-                "Is the trainer plugged in and not connected to another app? Try again with \"Show every nearby device\".");
+            // Bluetooth may have been switched off during the scan.
+            await central.WaitReadyAsync(ct);
+            throw new CheckFailedException(Options.ShowEveryDevice
+                ? $"No device named \"{Options.TrainerNameHint}\" among the {seen.Count} nearby device(s) seen. " +
+                    "Is the trainer plugged in and not connected to another app?"
+                : $"No trainer advertising the Fitness Machine service within {Seconds(windowMs)} s. " +
+                    "Is the trainer plugged in and not connected to another app? Try again with \"Show every nearby device\".");
         }
         var detail = $"Picked {DescribeDevice(device)}.";
         return Options.ShowEveryDevice ? (CheckStatus.Passed, $"{seen.Count} device(s) seen. {detail}") : (CheckStatus.Passed, detail);
@@ -245,6 +241,11 @@ public sealed class KickrCheck
         trainer.Disconnected -= OnDisconnected;
         trainer.Disconnected += OnDisconnected;
         linkLost = NewSignal();
+        lock (gate)
+        {
+            latestPower = null;
+            latestCadence = null;
+        }
         await Timed(token => trainer.ConnectAsync(token), timeoutMs,
             $"The trainer did not connect within {Seconds(timeoutMs)} s.", ct);
         if (!trainer.IsConnected) throw new CheckFailedException("The connection attempt ended without a link.");
@@ -507,6 +508,7 @@ public sealed class KickrCheck
     private async Task<(double ResponseMs, int Attempts)> SetTargetAsync(int watts, CancellationToken ct)
     {
         var deadline = clock.NowMs + Options.PedalTimeoutMs;
+        var regained = false;
         for (var attempt = 1; ; attempt++)
         {
             var (response, ms) = await SendControlAsync(ControlPointCommands.SetTargetPower(watts), ct);
@@ -514,14 +516,22 @@ public sealed class KickrCheck
             if (response.Result == ControlResult.ControlNotPermitted)
             {
                 // Win control back once, as the trainer layer does.
+                if (regained)
+                {
+                    throw new CheckFailedException(
+                        "Control was lost again after the trainer granted it back. Close every other app that may be connected to it, " +
+                        "such as Zwift or the Wahoo app, and run the check again.");
+                }
+                regained = true;
                 Log("The trainer says control was lost; asking for it again.");
                 var (control, _) = await SendControlAsync(ControlPointCommands.RequestControl(), ct);
                 if (control.Result != ControlResult.Success)
                 {
                     throw new CheckFailedException($"Control was lost and not granted again ({DescribeResult(control)}).");
                 }
+                continue;
             }
-            else if (response.Result != ControlResult.OperationFailed)
+            if (response.Result != ControlResult.OperationFailed)
             {
                 throw new CheckFailedException($"The trainer refused {watts} W ({DescribeResult(response)}).");
             }
@@ -631,9 +641,11 @@ public sealed class KickrCheck
         Log($"Write {name}: {Hex.ToHex(command)}.");
         try
         {
-            await characteristic.WriteWithResponseAsync(command, ct);
-            var answer = await Timed(token => response.Task.WaitAsync(token), Options.ResponseTimeoutMs,
-                $"No answer to {name} within {Ms(Options.ResponseTimeoutMs)} ms.", ct);
+            var answer = await Timed(async token =>
+            {
+                await characteristic.WriteWithResponseAsync(command, token);
+                return await response.Task.WaitAsync(token);
+            }, Options.ResponseTimeoutMs, $"No answer to {name} within {Ms(Options.ResponseTimeoutMs)} ms.", ct);
             return (answer, clock.NowMs - sentAt);
         }
         catch (GattException error)
@@ -665,14 +677,21 @@ public sealed class KickrCheck
                 Log("Releasing the trainer with Reset.");
                 await SendControlAsync(ControlPointCommands.Reset(), CancellationToken.None);
             }
-            catch (Exception error) when (error is CheckFailedException or GattException)
+            catch (Exception error)
             {
                 Log($"Reset failed: {error.Message}");
             }
         }
         Unsubscribe();
         trainer.Disconnected -= OnDisconnected;
-        trainer.Disconnect();
+        try
+        {
+            trainer.Disconnect();
+        }
+        catch (Exception error)
+        {
+            Log($"Disconnecting failed: {error.Message}");
+        }
     }
 
     private void OnDisconnected(object? sender, EventArgs e)
@@ -771,12 +790,13 @@ public sealed class KickrCheck
         }
     }
 
-    private string BuildReport(bool passed)
+    private string BuildReport()
     {
         var report = new StringBuilder();
         void Line(string text = "") => report.Append(text).Append('\n');
         Line("WattSmith KICKR check report");
-        Line($"Result: {(passed ? "passed" : "not passed")}");
+        Line($"Result: {CheckOutcome.Describe(steps)}");
+        foreach (var warning in CheckOutcome.Warnings(steps)) Line($"Warning: {warning}");
         Line($"Started: {startedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC");
         Line($"App: {userAgent}");
         Line($"Show every nearby device: {(Options.ShowEveryDevice ? "on" : "off")}");
@@ -913,7 +933,7 @@ public sealed class KickrCheck
     private static string Describe(CheckStatus status) => status switch
     {
         CheckStatus.Passed => "passed",
-        CheckStatus.Warning => "passed with a warning",
+        CheckStatus.Warning => "completed with a warning",
         CheckStatus.Failed => "failed",
         CheckStatus.Skipped => "skipped",
         CheckStatus.Running => "running",

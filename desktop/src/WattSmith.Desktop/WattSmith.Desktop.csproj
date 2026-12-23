@@ -2,7 +2,7 @@
   <!--
     The Linux and Windows app. The macOS app is WattSmith.Mac. Built on Windows
     it targets the Windows framework and uses the Windows Bluetooth adapter;
-    built elsewhere it is the Linux app, with the fake trainer only.
+    built elsewhere it is the Linux app, which has no Bluetooth.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

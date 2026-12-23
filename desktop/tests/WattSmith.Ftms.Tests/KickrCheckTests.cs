@@ -150,16 +150,163 @@ public class KickrCheckTests
 
         var result = h.Run(eachTick: x =>
         {
-            // The rider starts pedaling 5 s after being asked.
+            // The rider starts only after the check stopped waiting and sent the target.
             if (!asked && x.Prompts.Contains(RiderPrompt.Pedal))
             {
                 asked = true;
-                x.Clock.SetTimeout(() => x.Trainer.CadenceRpm = 90, 5_000);
+                x.Clock.SetTimeout(() => x.Trainer.CadenceRpm = 90, x.Check.Options.PedalTimeoutMs + 5_000);
             }
         });
 
         Assert.True(result.Passed, Step(result, 5));
-        Assert.Contains(RiderPrompt.Pedal, h.Prompts);
+        Assert.Contains("Accepted on attempt", result.Steps[5].Detail);
+        Assert.True(h.Trainer.Writes.Count(w => Hex.ToHex(w) == "05 96 00") > 1);
+    }
+
+    [Fact]
+    public void AfterTheReconnectTheRiderIsAskedToPedalBeforeTheTargetIsSent()
+    {
+        var h = new Harness();
+        var back = false;
+
+        var result = h.Run(eachTick: x =>
+        {
+            // The rider gets off to pull the cable, and pedals again 5 s after
+            // being asked to.
+            if (!x.Trainer.PoweredOn) x.Trainer.CadenceRpm = 0;
+            if (!back && x.Prompts.Contains(RiderPrompt.PlugIn) && x.Prompts[^1] == RiderPrompt.Pedal)
+            {
+                back = true;
+                x.Clock.SetTimeout(() => x.Trainer.CadenceRpm = 90, 5_000);
+            }
+        });
+
+        Assert.True(result.Passed, result.Report);
+        Assert.True(back);
+        // One 250 W write after the reconnect: none was sent to a stopped flywheel.
+        Assert.Equal(["00", "07", "05 96 00", "05 fa 00", "00", "07", "05 fa 00", "01"],
+            h.Trainer.Writes.Select(w => Hex.ToHex(w)).ToList());
+    }
+
+    [Fact]
+    public void LostControlIsWonBackOnceWithoutAskingTheRiderToPedal()
+    {
+        var h = new Harness();
+        var taken = false;
+        h.Check.LogAdded += (_, e) =>
+        {
+            if (taken || !e.Line.Contains("Write Set Target Power: 05 fa 00", StringComparison.Ordinal)) return;
+            taken = true;
+            h.Trainer.HasControl = false;
+        };
+
+        var result = h.Run();
+
+        Assert.True(result.Passed, result.Report);
+        Assert.Contains("Accepted on attempt 2", result.Steps[6].Detail);
+        Assert.Equal(["00", "07", "05 96 00", "05 fa 00", "00", "05 fa 00"],
+            h.Trainer.Writes.Take(6).Select(w => Hex.ToHex(w)).ToList());
+        var untilUnplug = h.Prompts.SkipWhile(p => p != RiderPrompt.KeepPedaling).TakeWhile(p => p != RiderPrompt.Unplug);
+        Assert.DoesNotContain(RiderPrompt.Pedal, untilUnplug);
+    }
+
+    [Fact]
+    public void ControlLostAgainFailsWithTheRightCause()
+    {
+        var h = new Harness();
+        h.Check.LogAdded += (_, e) =>
+        {
+            if (e.Line.Contains("Write Set Target Power: 05 fa 00", StringComparison.Ordinal)) h.Trainer.HasControl = false;
+        };
+
+        var result = h.Run();
+
+        Assert.Equal(CheckStatus.Failed, result.Steps[6].Status);
+        Assert.Contains("Control was lost again", result.Steps[6].Detail);
+        Assert.DoesNotContain("flywheel", result.Steps[6].Detail);
+        Assert.Equal(2, h.Trainer.Writes.Count(w => Hex.ToHex(w) == "05 fa 00"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BluetoothThatIsOffIsReportedHoweverLongReadinessTakes(bool showEveryDevice)
+    {
+        var h = new Harness(options: new KickrCheckOptions { ShowEveryDevice = showEveryDevice });
+        var ready = new TaskCompletionSource();
+        h.Central.Ready = ready.Task;
+        // Longer than either scan window.
+        h.Clock.SetTimeout(() => ready.SetException(new GattException(GattError.Unavailable, "Bluetooth is off.")), 40_000);
+
+        var result = h.Run();
+
+        Assert.Equal(CheckStatus.Failed, result.Steps[0].Status);
+        Assert.Contains("Bluetooth is off.", result.Steps[0].Detail);
+    }
+
+    [Fact]
+    public void ASlowPermissionAnswerDoesNotUseUpTheScan()
+    {
+        var h = new Harness(options: new KickrCheckOptions { ShowEveryDevice = true });
+        var ready = new TaskCompletionSource();
+        h.Central.Ready = ready.Task;
+        h.Clock.SetTimeout(ready.SetResult, 40_000);
+
+        var result = h.Run();
+
+        Assert.True(result.Passed, result.Report);
+    }
+
+    [Fact]
+    public void AnAdapterErrorWhileReleasingStillGivesAReport()
+    {
+        var clock = new ManualClock();
+        var trainer = new FakeFtmsDevice(clock);
+        var central = new FakeBluetoothCentral(clock,
+            [new FakeAdvertisement(new ThrowsOnDisconnect(trainer), [Services.FitnessMachine])]);
+        var check = new KickrCheck(central, clock);
+        _ = new FakeRider(check, trainer, clock);
+
+        var result = SingleThread.Run(async () =>
+        {
+            var run = check.RunAsync(TestContext.Current.CancellationToken);
+            while (!run.IsCompleted)
+            {
+                await SingleThread.WhenIdle();
+                if (!run.IsCompleted) clock.Advance(100);
+            }
+            return await run;
+        });
+
+        Assert.True(result.Passed, result.Report);
+        Assert.NotNull(result.Capture);
+        Assert.Contains("Disconnecting failed: The radio went away.", result.Report);
+    }
+
+    // A trainer whose adapter fails with an exception of its own on Disconnect.
+    private sealed class ThrowsOnDisconnect(FakeFtmsDevice inner) : IBluetoothDevice
+    {
+        public event EventHandler? Disconnected
+        {
+            add => inner.Disconnected += value;
+            remove => inner.Disconnected -= value;
+        }
+
+        public string Id => inner.Id;
+
+        public string? Name => inner.Name;
+
+        public bool IsConnected => inner.IsConnected;
+
+        public Task ConnectAsync(CancellationToken cancellationToken = default) => inner.ConnectAsync(cancellationToken);
+
+        public void Disconnect() => throw new InvalidOperationException("The radio went away.");
+
+        public Task<IGattService> GetPrimaryServiceAsync(Guid uuid, CancellationToken cancellationToken = default) =>
+            inner.GetPrimaryServiceAsync(uuid, cancellationToken);
+
+        public Task<IReadOnlyList<IGattService>> GetPrimaryServicesAsync(CancellationToken cancellationToken = default) =>
+            inner.GetPrimaryServicesAsync(cancellationToken);
     }
 
     [Fact]
@@ -236,7 +383,10 @@ public class KickrCheckTests
 
         Assert.Equal(CheckStatus.Warning, result.Steps[5].Status);
         Assert.Contains("Outside 15 W of the target", result.Steps[5].Detail);
-        Assert.True(result.Passed);
+        Assert.False(result.Passed);
+        Assert.Contains("\nResult: Completed with warnings\n", result.Report);
+        Assert.Contains($"\nWarning: Set 150 W and hold: {result.Steps[5].Detail}\n", result.Report);
+        Assert.Contains($"\nWarning: Set 250 W and hold: {result.Steps[6].Detail}\n", result.Report);
     }
 
     [Fact]

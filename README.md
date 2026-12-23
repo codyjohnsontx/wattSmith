@@ -40,7 +40,7 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 ## Desktop app (early)
 
-A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it has an "Open file" button and a **KICKR check**: one button that runs a fixed hardware script against a trainer (see [Running the KICKR check](#running-the-kickr-check)). The Mac app talks to Bluetooth through Apple's CoreBluetooth, the Windows app through the Windows Bluetooth LE API, and the Linux app has no Bluetooth and offers only a built-in fake trainer. Neither Bluetooth adapter has run against a real trainer yet: the Mac one is built in CI and waits for its first KICKR CORE run, and the Windows one is **not hardware-verified**. The code that reads and writes the trainer's Bluetooth messages is tested against byte vectors from the Bluetooth specifications, and the check script is tested against the fake trainer in CI. The app does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
+A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it has an "Open file" button and a **KICKR check**: one button that runs a fixed hardware script against a trainer (see [Running the KICKR check](#running-the-kickr-check)). The Mac app talks to Bluetooth through Apple's CoreBluetooth, the Windows app through the Windows Bluetooth LE API, and the Linux app has no Bluetooth, so it cannot run the check. Neither Bluetooth adapter has run against a real trainer yet: the Mac one is built in CI and waits for its first KICKR CORE run, and the Windows one is **not hardware-verified**. The code that reads and writes the trainer's Bluetooth messages is tested against byte vectors from the Bluetooth specifications, and the check script is tested against a software fake trainer in CI. The app does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
 
 ### Building it yourself
 
@@ -53,7 +53,7 @@ dotnet test WattSmith.slnx
 dotnet run --project src/WattSmith.Desktop
 ```
 
-Built on Windows, `WattSmith.Desktop` targets the Windows framework and includes the Windows Bluetooth adapter. Built on Linux it is the Linux app, which has the fake trainer only.
+Built on Windows, `WattSmith.Desktop` targets the Windows framework and includes the Windows Bluetooth adapter. Built on Linux it is the Linux app, which has no Bluetooth adapter and cannot run the KICKR check.
 
 The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
 
@@ -90,13 +90,13 @@ The check is a fixed script: scan for the trainer, connect, list its services, r
 
 1. Close every other app that can connect to the trainer (Zwift, the Wahoo app, a browser tab). A trainer accepts one controller at a time.
 2. Plug the trainer in, put the bike on it, and open WattSmith.
-3. Click **KICKR check**. Leave **Use the fake trainer** off. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR".
-4. Click **Run KICKR check**. On a Mac, the first run asks for Bluetooth permission: click **Allow**. An ad-hoc signed build may ask again after each new build.
+3. Click **KICKR check**. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR".
+4. Click **Run KICKR check**. On a Mac, the first run asks for two permissions: access to files in your Documents folder, and Bluetooth. Click **Allow** for both. The check saves its report and capture in Documents, and it does not start if it cannot write there. An ad-hoc signed build may ask again after each new build.
 5. When the yellow box says so, pedal at a steady 85 to 90 rpm, and keep pedaling through both holds. The trainer refuses a target power while its flywheel is stopped.
 6. When it says to unplug, pull the trainer's power cable, wait 10 s, and plug it back in. Keep pedaling once it has reconnected.
-7. When the result line appears, click **Open the report folder**.
+7. When the result line appears, click **Open the report folder**. The result is "passed" only when every step passed. "Completed with warnings" means the script finished but something was off, such as a hold that missed its target, and each warning is named under the result.
 
-**Use the fake trainer** runs the same script against a software trainer with no hardware. It is the only choice in the Linux app.
+Closing the window during a run stops the check, releases the trainer and saves what was recorded before the window closes.
 
 ## Strava (optional, off by default)
 

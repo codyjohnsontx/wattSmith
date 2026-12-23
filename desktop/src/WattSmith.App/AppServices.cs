@@ -6,7 +6,7 @@ namespace WattSmith.App;
 public static class AppServices
 {
     // Creates the operating system's Bluetooth adapter. Null where the build
-    // has none (Linux), so only the fake trainer is offered there.
+    // has none (Linux), so the KICKR check cannot run there.
     public static Func<IBluetoothCentral>? CreateBluetoothCentral { get; set; }
 
     // Shown next to the check, for example "macOS CoreBluetooth".

@@ -5,8 +5,8 @@ using WattSmith.Core.Timing;
 namespace WattSmith.App;
 
 // The app's real-time clock. Timer callbacks run on the UI thread, so the
-// KICKR check and the fake trainer never run on two threads at once. Safe to
-// call from any thread.
+// KICKR check's timers never run on two threads at once. Safe to call from any
+// thread.
 public sealed class DispatcherClock : IClock
 {
     private readonly Stopwatch stopwatch = Stopwatch.StartNew();
