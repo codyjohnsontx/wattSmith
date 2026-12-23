@@ -1,6 +1,6 @@
 # Hardware Testing
 
-> Riding moved to the WattSmith desktop app. This checklist records the earlier browser work from [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20). The desktop hardware check is tracked on [issue 33](https://github.com/codyjohnsontx/wattSmith/issues/33).
+> Riding moved to the WattSmith desktop app. This checklist records the earlier browser work from [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20). The desktop hardware check is described in the README's [Running the KICKR check](../README.md#running-the-kickr-check) section.
 
 Wattsmith is being built to control a smart trainer (the target is a Wahoo KICKR CORE) from the browser over Web Bluetooth and to ride structured workouts on it. This file is the living checklist for that work: which checks exist, which pull request brings each one, and what a real trainer has actually done.
 

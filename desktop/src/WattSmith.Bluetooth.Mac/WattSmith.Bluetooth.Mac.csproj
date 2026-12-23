@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The macOS Bluetooth adapter: Apple's CoreBluetooth through Microsoft's macos
+    workload bindings, behind the IBluetoothCentral interface. It compiles
+    wherever the macos workload is installed; it runs only on a Mac.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WattSmith.Ftms\WattSmith.Ftms.csproj" />
+  </ItemGroup>
+</Project>

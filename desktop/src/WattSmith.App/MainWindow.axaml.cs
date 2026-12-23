@@ -33,4 +33,11 @@ public partial class MainWindow : Window
         // A cancelled picker returns an empty list.
         SelectedFileText.Text = files.Count > 0 ? files[0].Name : "No file chosen";
     }
+
+    // One check window at a time: two would compete for the same trainer.
+    private void OnKickrCheckClick(object? sender, RoutedEventArgs e)
+    {
+        if (OwnedWindows.OfType<KickrCheckWindow>().FirstOrDefault() is { } open) open.Activate();
+        else new KickrCheckWindow().Show(this);
+    }
 }

@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="WattSmith.App.MainWindow"
         Title="WattSmith"
-        Width="480" Height="240">
+        Width="480" Height="280">
   <StackPanel Margin="24" Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Center">
     <Button x:Name="OpenFileButton"
             Content="Open file"
@@ -12,5 +12,9 @@
                Text="No file chosen"
                HorizontalAlignment="Center"
                TextWrapping="Wrap" />
+    <Button x:Name="KickrCheckButton"
+            Content="KICKR check"
+            HorizontalAlignment="Center"
+            Click="OnKickrCheckClick" />
   </StackPanel>
 </Window>

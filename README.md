@@ -1,6 +1,6 @@
 # Wattsmith
 
-Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer is planned for a WattSmith desktop app for Mac and Windows (Bluetooth first, ANT+ next), which is not built yet; see the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
+Wattsmith is an open-source indoor cycling training workspace. Build or import structured FTP-based workouts, export them for other training apps, and analyze completed rides. Riding those workouts on a smart trainer is planned for a WattSmith desktop app for Mac and Windows (Bluetooth first, ANT+ next), which cannot ride a workout yet; see the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33).
 
 ## Features
 
@@ -18,7 +18,7 @@ Wattsmith is an open-source indoor cycling training workspace. Build or import s
 
 ### Riding a workout (desktop app, planned)
 
-Riding moves out of the browser into a planned WattSmith desktop app for Mac and Windows, to be written in C# on .NET. It will control a smart trainer (first target: Wahoo KICKR CORE) over Bluetooth first, with ANT+ after Bluetooth riding ships, and keep each finished ride on the computer as a FIT file. The build order and decisions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). The app is not built yet and nothing in it is hardware-verified.
+Riding moves out of the browser into a planned WattSmith desktop app for Mac and Windows, to be written in C# on .NET. It will control a smart trainer (first target: Wahoo KICKR CORE) over Bluetooth first, with ANT+ after Bluetooth riding ships, and keep each finished ride on the computer as a FIT file. The build order and decisions are on the [desktop app map](https://github.com/codyjohnsontx/wattSmith/issues/33). What the app does today is described in [Desktop app (early)](#desktop-app-early).
 
 The website keeps building, importing and exporting workouts and analyzing rides. The TypeScript workout engine, simulated trainer and FIT encoder under `src/lib/ride` stay merged and tested in CI; they are the source the desktop app ports from. The browser trainer layer from [pull request 20](https://github.com/codyjohnsontx/wattSmith/pull/20) was not merged and stays on its branch as a reference for the C# port.
 
@@ -40,7 +40,7 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 ## Desktop app (early)
 
-A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button. The code that reads and writes the trainer's Bluetooth messages is in place and tested against byte vectors from the Bluetooth specifications, but nothing connects to a trainer yet, and it does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
+A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it has an "Open file" button and a **KICKR check**: one button that runs a fixed hardware script against a trainer (see [Running the KICKR check](#running-the-kickr-check)). The Mac app talks to Bluetooth through Apple's CoreBluetooth, the Windows app through the Windows Bluetooth LE API, and the Linux app has no Bluetooth, so it cannot run the check. Neither Bluetooth adapter has run against a real trainer yet: the Mac one is built in CI and waits for its first KICKR CORE run, and the Windows one is **not hardware-verified**. The code that reads and writes the trainer's Bluetooth messages is tested against byte vectors from the Bluetooth specifications, and the check script is tested against a software fake trainer in CI. The app does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
 
 ### Building it yourself
 
@@ -53,7 +53,9 @@ dotnet test WattSmith.slnx
 dotnet run --project src/WattSmith.Desktop
 ```
 
-The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
+Built on Windows, `WattSmith.Desktop` targets the Windows framework and includes the Windows Bluetooth adapter. Built on Linux it is the Linux app, which has no Bluetooth adapter and cannot run the KICKR check.
+
+The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework because it uses Apple's Bluetooth API through that framework. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
 
 ```bash
 cd desktop
@@ -69,7 +71,7 @@ The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app o
 
 1. Open the repository's **Actions** tab and choose the **Desktop** workflow.
 2. Open a green run and scroll to **Artifacts** at the bottom of the page.
-3. Download `WattSmith-macos-arm64.zip` (Mac with Apple silicon, macOS 14 or newer) or `WattSmith-windows-x64` (64-bit Windows).
+3. Download `WattSmith-macos-arm64.zip` (Mac with Apple silicon, macOS 14 or newer) or `WattSmith-windows-x64` (64-bit Windows 10 version 2004 or newer).
 
 **macOS, first open.** The app has an ad-hoc signature, not an Apple Developer ID, so macOS blocks the first open of a downloaded copy. You only need to do this once per download:
 
@@ -81,6 +83,20 @@ The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app o
 After that, WattSmith opens with a normal double-click.
 
 **Windows, first open.** Unzip the download and run `WattSmith.exe`. If Microsoft Defender SmartScreen says it protected your PC, click **More info**, then **Run anyway**.
+
+### Running the KICKR check
+
+The check is a fixed script: scan for the trainer, connect, list its services, read its power range, take control, set 150 W and hold for 30 s, set 250 W and hold for 30 s, then ask you to unplug the trainer for 10 s, reconnect by itself and send 250 W again. At the end it saves a text report and a byte capture (`kickr-core-<firmware>.json`, the same capture format the trainer code's tests read) in `Documents/WattSmith/KICKR check/<date and time>/`.
+
+1. Close every other app that can connect to the trainer (Zwift, the Wahoo app, a browser tab). A trainer accepts one controller at a time.
+2. Plug the trainer in, put the bike on it, and open WattSmith.
+3. Click **KICKR check**. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR". The names and identifiers of other devices appear only on screen. The saved files contain the number of devices seen and the name and identifier of the picked trainer.
+4. Click **Run KICKR check**. On a Mac, the first run asks for two permissions: access to files in your Documents folder, and Bluetooth. Click **Allow** for both. The check saves its report and capture in Documents, and it does not start if it cannot write there. An ad-hoc signed build may ask again after each new build.
+5. When the yellow box says so, pedal at a steady 85 to 90 rpm, and keep pedaling through both holds. The trainer refuses a target power while its flywheel is stopped.
+6. When it says to unplug, pull the trainer's power cable, wait 10 s, and plug it back in. Keep pedaling once it has reconnected.
+7. When the result line appears, click **Open the report folder**. The result is "passed" only when every step passed. "Completed with warnings" means the script finished but something was off, such as a hold that missed its target, and each warning is named under the result.
+
+Closing the window during a run stops the check, releases the trainer and saves what was recorded before the window closes. If the files cannot be saved, the window stays open with a **Save the files again** button. Closing it then tries to save once more, and if that fails too, closing it again discards the run.
 
 ## Strava (optional, off by default)
 
