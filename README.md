@@ -96,7 +96,7 @@ The check is a fixed script: scan for the trainer, connect, list its services, r
 6. When it says to unplug, pull the trainer's power cable, wait 10 s, and plug it back in. Keep pedaling once it has reconnected.
 7. When the result line appears, click **Open the report folder**. The result is "passed" only when every step passed. "Completed with warnings" means the script finished but something was off, such as a hold that missed its target, and each warning is named under the result.
 
-Closing the window during a run stops the check, releases the trainer and saves what was recorded before the window closes.
+Closing the window during a run stops the check, releases the trainer and saves what was recorded before the window closes. If the files cannot be saved, the window stays open with a **Save the files again** button. Closing it then tries to save once more, and if that fails too, closing it again discards the run.
 
 ## Strava (optional, off by default)
 
