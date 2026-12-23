@@ -27,10 +27,9 @@ public sealed record FakeFtmsOptions
 
 // A software FTMS trainer behind the Bluetooth interface: it speaks the same
 // bytes a KICKR CORE does (Indoor Bike Data, Cycling Power Measurement, Control
-// Point indications, Fitness Machine Status). Tests drive the trainer layer with
-// it, and the app can use it to show its screens without hardware. It is not a
-// physiology model. Time comes from the injected clock; events are raised on
-// the thread that advances it.
+// Point indications, Fitness Machine Status). Tests drive the trainer layer and
+// the KICKR check with it. It is not a physiology model. Time comes from the
+// injected clock; events are raised on the thread that advances it.
 public sealed class FakeFtmsDevice : IBluetoothDevice
 {
     private readonly FakeService[] services;
