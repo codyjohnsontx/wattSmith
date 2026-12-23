@@ -625,9 +625,12 @@ public sealed class KickrCheck
         }
     }
 
-    // Writes a control point command and waits for its indication.
+    // Writes a control point command and waits for its indication. Stopping the
+    // check takes effect once the command has ended, within ResponseTimeoutMs:
+    // the trainer refuses the releasing Reset while a command is in progress.
     private async Task<(ControlPointResponse Response, double Ms)> SendControlAsync(byte[] command, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var characteristic = controlPoint ?? throw new CheckFailedException("Not subscribed to the control point.");
         var opCode = command[0];
         var name = ControlOpCode.Names.TryGetValue(opCode, out var known) ? known : $"op code 0x{opCode:x2}";
@@ -645,7 +648,8 @@ public sealed class KickrCheck
             {
                 await characteristic.WriteWithResponseAsync(command, token);
                 return await response.Task.WaitAsync(token);
-            }, Options.ResponseTimeoutMs, $"No answer to {name} within {Ms(Options.ResponseTimeoutMs)} ms.", ct);
+            }, Options.ResponseTimeoutMs, $"No answer to {name} within {Ms(Options.ResponseTimeoutMs)} ms.", CancellationToken.None);
+            ct.ThrowIfCancellationRequested();
             return (answer, clock.NowMs - sentAt);
         }
         catch (GattException error)

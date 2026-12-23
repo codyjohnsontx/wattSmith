@@ -147,8 +147,10 @@ public sealed class KickrCheckWindowTests : IDisposable
         }
     }
 
-    [AvaloniaFact]
-    public void AFailedSaveKeepsTheRunUntilItIsSaved()
+    [AvaloniaTheory]
+    [InlineData("SaveAgainButton")]
+    [InlineData("RunButton")]
+    public void AFailedSaveKeepsTheRunUntilItIsSaved(string buttonThatSaves)
     {
         var clock = new ManualClock();
         var trainer = new FakeFtmsDevice(clock);
@@ -168,13 +170,20 @@ public sealed class KickrCheckWindowTests : IDisposable
             var text = Find<TextBlock>(window, "ResultText").Text;
             Assert.StartsWith("Result: passed.", text);
             Assert.Contains("could not be saved", text);
+
+            // Another run does not start while this one cannot be saved.
+            var finished = window.CurrentCheck;
+            Click(run);
+            Assert.Same(finished, window.CurrentCheck);
+            Assert.True(Find<Button>(window, "SaveAgainButton").IsVisible);
+            Assert.Contains("could not be saved", Find<TextBlock>(window, "ResultText").Text);
         }
         finally
         {
             File.Delete(folder);
         }
 
-        Click(Find<Button>(window, "SaveAgainButton"));
+        Click(Find<Button>(window, buttonThatSaves));
 
         Assert.NotNull(window.SavedFolder);
         Assert.True(File.Exists(Path.Combine(window.SavedFolder!, "kickr-core-fake-1.0.json")));

@@ -101,6 +101,8 @@ public partial class KickrCheckWindow : Window
     private async Task RunCheckAsync()
     {
         if (createCentral is null) return;
+        SaveFiles();
+        if (unsaved is not null) return;
         string folder;
         try
         {

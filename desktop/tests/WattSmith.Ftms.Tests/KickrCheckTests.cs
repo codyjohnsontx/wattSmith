@@ -390,6 +390,25 @@ public class KickrCheckTests
     }
 
     [Fact]
+    public void StoppingWhileACommandAwaitsItsAnswerStillResetsTheTrainer()
+    {
+        var h = new Harness();
+        using var stop = new CancellationTokenSource();
+        h.Check.LogAdded += (_, e) =>
+        {
+            // The fake answers 50 ms after the write, and refuses other writes until then.
+            if (e.Line.Contains("Write Set Target Power: 05 fa 00", StringComparison.Ordinal)) h.Clock.SetTimeout(stop.Cancel, 20);
+        };
+
+        var result = h.Run(stop: stop);
+
+        Assert.Equal(CheckStatus.Skipped, result.Steps[6].Status);
+        Assert.Empty(h.Trainer.RejectedWrites);
+        Assert.Equal(["00", "07", "05 96 00", "05 fa 00", "01"], h.Trainer.Writes.Select(w => Hex.ToHex(w)).ToList());
+        Assert.False(h.Trainer.IsConnected);
+    }
+
+    [Fact]
     public void StoppingTheCheckSkipsTheRemainingStepsAndReleasesTheTrainer()
     {
         var h = new Harness();

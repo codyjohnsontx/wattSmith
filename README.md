@@ -55,7 +55,7 @@ dotnet run --project src/WattSmith.Desktop
 
 Built on Windows, `WattSmith.Desktop` targets the Windows framework and includes the Windows Bluetooth adapter. Built on Linux it is the Linux app, which has no Bluetooth adapter and cannot run the KICKR check.
 
-The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
+The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework because it uses Apple's Bluetooth API through that framework. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
 
 ```bash
 cd desktop
