@@ -23,7 +23,8 @@ public partial class KickrCheckWindow : Window
     private CancellationTokenSource? running;
     // A finished run whose files are not on disk yet.
     private (KickrCheckResult Result, string Folder)? unsaved;
-    // Set after a close was refused because of an unsaved run; the next close discards it.
+    // Set after a close was refused because of an unsaved run; the next close
+    // discards it, unless another save is tried first.
     private bool discardUnsaved;
     // The window to close once a run that was interrupted by closing has ended.
     private Window? closeAfterRun;
