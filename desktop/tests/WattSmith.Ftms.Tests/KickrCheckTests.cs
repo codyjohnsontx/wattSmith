@@ -142,6 +142,40 @@ public class KickrCheckTests
         Assert.Contains(h.Log, line => line.Contains("Found \"Headphones\"", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("KICKR", true)]
+    [InlineData("Not nearby", false)]
+    public void OtherNearbyDevicesAreShownButNotSaved(string trainerNameHint, bool picksTheTrainer)
+    {
+        var h = new Harness(options: new KickrCheckOptions { ShowEveryDevice = true, TrainerNameHint = trainerNameHint });
+        var root = Path.Combine(Path.GetTempPath(), "wattsmith-check-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var result = h.Run();
+            var saved = KickrCheckFiles.Save(result, root);
+
+            Assert.Contains(h.Log, line => line.Contains("Headphones", StringComparison.Ordinal)
+                && line.Contains("fake-headphones", StringComparison.Ordinal));
+            var report = File.ReadAllText(saved.ReportPath);
+            Assert.Contains(picksTheTrainer ? "2 device(s) seen" : "2 nearby device(s) seen", report);
+            Assert.Equal(picksTheTrainer, report.Contains("KICKR CORE FAKE", StringComparison.Ordinal));
+            Assert.Equal(picksTheTrainer, report.Contains(h.Trainer.Id, StringComparison.Ordinal));
+            Assert.Equal(picksTheTrainer, saved.CapturePath is not null);
+            if (saved.CapturePath is { } capturePath)
+            {
+                Assert.Equal("KICKR CORE FAKE", CaptureFile.Parse(File.ReadAllText(capturePath)).Device);
+            }
+            foreach (var file in Directory.GetFiles(root))
+            {
+                Assert.DoesNotContain("headphones", File.ReadAllText(file), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void AStoppedFlywheelIsRetriedUntilTheRiderPedals()
     {

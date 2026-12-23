@@ -196,7 +196,7 @@ public sealed class KickrCheck
                 {
                     if (seen.Any(d => d.Id == found.Id)) continue;
                     seen.Add(found);
-                    Log($"Found {DescribeDevice(found)}.");
+                    ShowOnly($"Found {DescribeDevice(found)}.");
                     if (!Options.ShowEveryDevice) break;
                 }
             }
@@ -847,10 +847,15 @@ public sealed class KickrCheck
 
     private void Log(string text)
     {
-        var line = $"[{Seconds(clock.NowMs - startedAtMs),7} s] {text}";
+        var line = Stamped(text);
         lock (gate) log.Add(line);
         LogAdded?.Invoke(this, new CheckLogEventArgs(line));
     }
+
+    // For the screen only: other people's device names stay out of the report.
+    private void ShowOnly(string text) => LogAdded?.Invoke(this, new CheckLogEventArgs(Stamped(text)));
+
+    private string Stamped(string text) => $"[{Seconds(clock.NowMs - startedAtMs),7} s] {text}";
 
     private void Prompt(RiderPrompt prompt, string text) =>
         PromptChanged?.Invoke(this, new RiderPromptEventArgs(prompt, text));

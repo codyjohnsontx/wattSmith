@@ -90,7 +90,7 @@ The check is a fixed script: scan for the trainer, connect, list its services, r
 
 1. Close every other app that can connect to the trainer (Zwift, the Wahoo app, a browser tab). A trainer accepts one controller at a time.
 2. Plug the trainer in, put the bike on it, and open WattSmith.
-3. Click **KICKR check**. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR".
+3. Click **KICKR check**. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR". The names and identifiers of other devices appear only on screen. The saved files contain the number of devices seen and the name and identifier of the picked trainer.
 4. Click **Run KICKR check**. On a Mac, the first run asks for two permissions: access to files in your Documents folder, and Bluetooth. Click **Allow** for both. The check saves its report and capture in Documents, and it does not start if it cannot write there. An ad-hoc signed build may ask again after each new build.
 5. When the yellow box says so, pedal at a steady 85 to 90 rpm, and keep pedaling through both holds. The trainer refuses a target power while its flywheel is stopped.
 6. When it says to unplug, pull the trainer's power cable, wait 10 s, and plug it back in. Keep pedaling once it has reconnected.

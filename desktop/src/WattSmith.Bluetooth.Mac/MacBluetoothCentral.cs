@@ -136,9 +136,17 @@ public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCe
         return null;
     }
 
-    // Required by the delegate. WaitReadyAsync reads the current state instead.
+    // Switching Bluetooth off, or a reset of the Bluetooth service, may arrive
+    // only as a state change with no disconnect callback, and can invalidate
+    // the peripherals. Every device is dropped here and found again later.
+    // Written from Apple's documentation; not tested on a real Mac.
     public override void UpdatedState(CBCentralManager central)
     {
+        var state = central.State;
+        if (state == CBManagerState.PoweredOn) return;
+        var dropped = devices.Values.ToList();
+        devices.Clear();
+        foreach (var device in dropped) device.OnDisconnected($"Bluetooth is not available (state {state}).");
     }
 
     public override void DiscoveredPeripheral(
@@ -152,10 +160,10 @@ public sealed class MacBluetoothCentral : CBCentralManagerDelegate, IBluetoothCe
         Find(peripheral)?.OnConnected();
 
     public override void FailedToConnectPeripheral(CBCentralManager central, CBPeripheral peripheral, NSError? error) =>
-        Find(peripheral)?.OnConnectFailed(error);
+        Find(peripheral)?.OnConnectFailed(error?.LocalizedDescription);
 
     public override void DisconnectedPeripheral(CBCentralManager central, CBPeripheral peripheral, NSError? error) =>
-        Find(peripheral)?.OnDisconnected(error);
+        Find(peripheral)?.OnDisconnected(error?.LocalizedDescription);
 
     // Runs on the queue and returns the result to the caller.
     internal Task<T> OnQueue<T>(Func<T> work)

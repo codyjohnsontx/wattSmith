@@ -110,25 +110,25 @@ internal sealed class MacBluetoothDevice : CBPeripheralDelegate, IBluetoothDevic
         attempt?.TrySetResult();
     }
 
-    internal void OnConnectFailed(NSError? error)
+    internal void OnConnectFailed(string? message)
     {
         var attempt = pendingConnect;
         pendingConnect = null;
         attempt?.TrySetException(new GattException(GattError.ConnectFailed,
-            error?.LocalizedDescription ?? "The connection attempt failed."));
+            message ?? "The connection attempt failed."));
     }
 
-    internal void OnDisconnected(NSError? error)
+    internal void OnDisconnected(string? message)
     {
         var wasConnected = connected;
         connected = false;
-        var reason = new GattException(GattError.Disconnected, error?.LocalizedDescription ?? "The link dropped.");
+        var reason = new GattException(GattError.Disconnected, message ?? "The link dropped.");
         pendingServices?.TrySetException(reason);
         pendingServices = null;
         discovered = null;
         foreach (var service in services.Values) service.Fail(reason);
         services.Clear();
-        OnConnectFailed(error);
+        OnConnectFailed(message);
         if (wasConnected) Disconnected?.Invoke(this, EventArgs.Empty);
     }
 
