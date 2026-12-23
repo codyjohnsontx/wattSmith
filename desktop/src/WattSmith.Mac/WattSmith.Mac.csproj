@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The macOS app. It targets the macOS framework so that later PRs can call
-    Apple's CoreBluetooth through Microsoft's bindings. Building it needs a Mac
-    with the macos workload and the Xcode version that workload asks for.
+    The macOS app. It targets the macOS framework so that it can call Apple's
+    CoreBluetooth through Microsoft's bindings (WattSmith.Bluetooth.Mac).
+    Building it needs a Mac with the macos workload and the Xcode version that
+    workload asks for.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -27,5 +28,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\WattSmith.App\WattSmith.App.csproj" />
+    <ProjectReference Include="..\WattSmith.Bluetooth.Mac\WattSmith.Bluetooth.Mac.csproj" />
   </ItemGroup>
 </Project>

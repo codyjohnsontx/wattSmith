@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WattSmith.App.KickrCheckWindow"
+        Title="KICKR check"
+        Width="720" Height="820">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="12">
+      <TextBlock Text="KICKR check" FontSize="22" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap"
+                 Text="One button runs a fixed script: scan, connect, list services, read the power range, take control, set 150 W and hold, set 250 W and hold, then unplug the trainer for 10 s while the app reconnects by itself and sends 250 W again. Pedal at a steady 85 to 90 rpm when asked. The report and a byte capture are saved at the end." />
+      <TextBlock x:Name="BluetoothText" TextWrapping="Wrap" Opacity="0.7" />
+      <CheckBox x:Name="ShowEveryDeviceCheckBox" Content="Show every nearby device" />
+      <CheckBox x:Name="UseFakeTrainerCheckBox" Content="Use the fake trainer (no hardware)" />
+      <Button x:Name="RunButton" Content="Run KICKR check" Click="OnRunClick" />
+      <Border x:Name="PromptBorder" IsVisible="False" Padding="12" CornerRadius="6" Background="#33FFB300">
+        <TextBlock x:Name="PromptText" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold" />
+      </Border>
+      <TextBlock x:Name="LiveText" Text="Power -, cadence -" />
+      <StackPanel x:Name="StepsPanel" Spacing="4" />
+      <TextBlock x:Name="ResultText" TextWrapping="Wrap" />
+      <Button x:Name="OpenFolderButton" Content="Open the report folder" IsVisible="False" Click="OnOpenFolderClick" />
+      <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+               Height="220" FontFamily="Menlo, Consolas, monospace" FontSize="11" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

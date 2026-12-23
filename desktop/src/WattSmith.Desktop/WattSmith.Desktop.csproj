@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Linux and Windows app. The macOS app is WattSmith.Mac. -->
+  <!--
+    The Linux and Windows app. The macOS app is WattSmith.Mac. Built on Windows
+    it targets the Windows framework and uses the Windows Bluetooth adapter;
+    built elsewhere it is the Linux app, with the fake trainer only.
+  -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <IsWindowsHead>$([MSBuild]::IsOSPlatform('Windows'))</IsWindowsHead>
+    <TargetFramework Condition="'$(IsWindowsHead)' == 'true'">net11.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework Condition="'$(IsWindowsHead)' != 'true'">net11.0</TargetFramework>
+    <SupportedOSPlatformVersion Condition="'$(IsWindowsHead)' == 'true'">10.0.19041.0</SupportedOSPlatformVersion>
     <AssemblyName>WattSmith</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -11,5 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\WattSmith.App\WattSmith.App.csproj" />
+    <ProjectReference Include="..\WattSmith.Bluetooth.Windows\WattSmith.Bluetooth.Windows.csproj"
+                      Condition="'$(IsWindowsHead)' == 'true'" />
   </ItemGroup>
 </Project>

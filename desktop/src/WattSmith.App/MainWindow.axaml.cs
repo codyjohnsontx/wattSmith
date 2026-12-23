@@ -33,4 +33,6 @@ public partial class MainWindow : Window
         // A cancelled picker returns an empty list.
         SelectedFileText.Text = files.Count > 0 ? files[0].Name : "No file chosen";
     }
+
+    private void OnKickrCheckClick(object? sender, RoutedEventArgs e) => new KickrCheckWindow().Show(this);
 }

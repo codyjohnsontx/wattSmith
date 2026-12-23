@@ -92,6 +92,10 @@ public enum GattError
     NotSubscribed,
     // FTMS 4.16.3: a control point write while a procedure is in progress.
     ProcedureInProgress,
+    // Bluetooth is off, missing, or the app has no permission to use it.
+    Unavailable,
+    // Any other error the operating system reported.
+    Failed,
 }
 
 public sealed class GattException(GattError error, string message) : Exception(message)

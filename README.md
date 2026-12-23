@@ -40,7 +40,7 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 ## Desktop app (early)
 
-A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button. The code that reads and writes the trainer's Bluetooth messages is in place and tested against byte vectors from the Bluetooth specifications, but nothing connects to a trainer yet, and it does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
+A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it has an "Open file" button and a **KICKR check**: one button that runs a fixed hardware script against a trainer (see [Running the KICKR check](#running-the-kickr-check)). The Mac app talks to Bluetooth through Apple's CoreBluetooth, the Windows app through the Windows Bluetooth LE API, and the Linux app has no Bluetooth and offers only a built-in fake trainer. Neither Bluetooth adapter has run against a real trainer yet: the Mac one is built in CI and waits for its first KICKR CORE run, and the Windows one is **not hardware-verified**. The code that reads and writes the trainer's Bluetooth messages is tested against byte vectors from the Bluetooth specifications, and the check script is tested against the fake trainer in CI. The app does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
 
 ### Building it yourself
 
@@ -52,6 +52,8 @@ dotnet build WattSmith.slnx
 dotnet test WattSmith.slnx
 dotnet run --project src/WattSmith.Desktop
 ```
+
+Built on Windows, `WattSmith.Desktop` targets the Windows framework and includes the Windows Bluetooth adapter. Built on Linux it is the Linux app, which has the fake trainer only.
 
 The macOS app (`src/WattSmith.Mac`) targets the `net11.0-macos` framework so that later versions can use Apple's Bluetooth API. It builds only on a Mac, with the `macos` workload and the Xcode version that workload requires. The macOS job in the [Desktop workflow](.github/workflows/desktop.yml) pins a .NET SDK, workload and Xcode that work together, so install those versions. Xcode 27.3 needs macOS 26.6 or newer. Then:
 
@@ -81,6 +83,20 @@ The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app o
 After that, WattSmith opens with a normal double-click.
 
 **Windows, first open.** Unzip the download and run `WattSmith.exe`. If Microsoft Defender SmartScreen says it protected your PC, click **More info**, then **Run anyway**.
+
+### Running the KICKR check
+
+The check is a fixed script: scan for the trainer, connect, list its services, read its power range, take control, set 150 W and hold for 30 s, set 250 W and hold for 30 s, then ask you to unplug the trainer for 10 s, reconnect by itself and send 250 W again. At the end it saves a text report and a byte capture (`kickr-core-<firmware>.json`, the same capture format the trainer code's tests read) in `Documents/WattSmith/KICKR check/<date and time>/`.
+
+1. Close every other app that can connect to the trainer (Zwift, the Wahoo app, a browser tab). A trainer accepts one controller at a time.
+2. Plug the trainer in, put the bike on it, and open WattSmith.
+3. Click **KICKR check**. Leave **Use the fake trainer** off. Turn on **Show every nearby device** only if a normal run cannot find the trainer; the app then lists every nearby device for 10 s and picks the one whose name contains "KICKR".
+4. Click **Run KICKR check**. On a Mac, the first run asks for Bluetooth permission: click **Allow**. An ad-hoc signed build may ask again after each new build.
+5. When the yellow box says so, pedal at a steady 85 to 90 rpm, and keep pedaling through both holds. The trainer refuses a target power while its flywheel is stopped.
+6. When it says to unplug, pull the trainer's power cable, wait 10 s, and plug it back in. Keep pedaling once it has reconnected.
+7. When the result line appears, click **Open the report folder**.
+
+**Use the fake trainer** runs the same script against a software trainer with no hardware. It is the only choice in the Linux app.
 
 ## Strava (optional, off by default)
 
