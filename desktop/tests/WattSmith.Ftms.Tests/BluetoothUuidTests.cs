@@ -2,7 +2,7 @@ using WattSmith.Ftms.Gatt;
 
 namespace WattSmith.Ftms.Tests;
 
-// Ported from the TypeScript bluetooth.test.ts; its browser support and device
+// Ported from bluetooth.test.ts on the fm/ws-pr4-bluetooth branch; its browser support and device
 // picker tests have no desktop counterpart.
 public class BluetoothUuidTests
 {

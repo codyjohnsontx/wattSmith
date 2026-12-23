@@ -4,8 +4,9 @@ using WattSmith.Ftms.Codec;
 
 namespace WattSmith.Ftms.Tests;
 
-// Ported from the TypeScript codec.test.ts. The vectors in
-// fixtures/spec-vectors.json are shared, so both codecs are held to the same bytes.
+// Ported from codec.test.ts in the TypeScript codec on the fm/ws-pr4-bluetooth branch (closed
+// pull request 20, not on main). The vectors in fixtures/spec-vectors.json were
+// copied unchanged from that branch, so this port is held to the bytes its tests expected.
 public class SpecByteVectorTests
 {
     private static readonly JsonObject Vectors = Fixtures.Read("spec-vectors.json");

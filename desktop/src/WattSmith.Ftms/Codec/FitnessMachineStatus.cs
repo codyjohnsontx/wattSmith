@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace WattSmith.Ftms.Codec;
 
 // Fitness Machine Status (0x2ADA), FTMS v1.0 section 4.17. Serialized with a
-// "type" field, as the TypeScript codec's union is.
+// "type" field, as the TypeScript codec it was ported from tags its union.
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(Reset), "reset")]
 [JsonDerivedType(typeof(StoppedOrPausedByUser), "stoppedOrPausedByUser")]
@@ -62,7 +62,7 @@ public abstract record FitnessMachineStatus
                 return new StartedOrResumedByUser();
             case 0x07:
                 // UINT8 at 0.1 resolution, as FTMS v1.0 Table 4.26 defines it and the
-                // TypeScript codec reads it. Bytes after the parameter are ignored.
+                // TypeScript codec it was ported from reads it. Bytes after the parameter are ignored.
                 return new TargetResistanceChanged(r.UInt8("New Target Resistance Level") / 10.0);
             case 0x08:
                 return new TargetPowerChanged(r.SInt16("New Target Power"));

@@ -16,7 +16,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The byte vectors and captures are shared, language-neutral fixtures. -->
+    <!-- Language-neutral JSON fixtures: byte vectors copied from the fm/ws-pr4-bluetooth branch, and captures. -->
     <None Include="..\..\fixtures\**\*.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

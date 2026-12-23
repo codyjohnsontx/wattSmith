@@ -1,7 +1,7 @@
 namespace WattSmith.Ftms.Codec;
 
-// Decoder names, as the diagnostics log and capture files spell them. They match
-// the TypeScript codec, so one capture file serves both codebases.
+// Decoder names, as capture files spell them. They are copied from the
+// TypeScript codec on the fm/ws-pr4-bluetooth branch, so its capture format is kept.
 public static class CharacteristicName
 {
     public const string IndoorBikeData = "indoorBikeData";

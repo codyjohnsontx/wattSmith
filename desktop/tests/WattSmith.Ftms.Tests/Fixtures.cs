@@ -19,7 +19,7 @@ internal static class Fixtures
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    // The decoded value in the TypeScript codec's JSON shape: camelCase names,
+    // The decoded value in the JSON shape the copied vectors use: camelCase names,
     // absent fields left out, enums as camelCase strings, statuses tagged by "type".
     public static JsonNode ToJson(object decoded)
     {
@@ -27,7 +27,7 @@ internal static class Fixtures
         return JsonSerializer.SerializeToNode(decoded, type, Options)!;
     }
 
-    // The same equality the TypeScript tests use (toEqual): same keys, same
+    // The same equality the original TypeScript tests used (toEqual): same keys, same
     // values, numbers compared as numbers.
     public static void AssertJsonEqual(JsonNode? expected, JsonNode? actual, string path = "$")
     {

@@ -5,7 +5,7 @@ using WattSmith.Ftms.Gatt;
 
 namespace WattSmith.Ftms.Tests;
 
-// Ported from the TypeScript capture.test.ts.
+// Ported from capture.test.ts on the fm/ws-pr4-bluetooth branch.
 public class CaptureTests
 {
     [Fact]

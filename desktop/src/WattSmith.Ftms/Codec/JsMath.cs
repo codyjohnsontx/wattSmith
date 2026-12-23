@@ -1,7 +1,7 @@
 namespace WattSmith.Ftms.Codec;
 
-// Rounding and saturation that match the TypeScript codec, so both write the
-// same bytes for the same input.
+// Rounding and saturation copied from the TypeScript codec on the fm/ws-pr4-bluetooth branch,
+// so this port writes the bytes the copied vectors expect.
 internal static class JsMath
 {
     // JavaScript's Math.round: halves round toward positive infinity

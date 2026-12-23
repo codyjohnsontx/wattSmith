@@ -7,8 +7,8 @@ using WattSmith.Ftms.Codec;
 namespace WattSmith.Ftms.Capture;
 
 // A byte capture: raw notifications and reads recorded from a trainer. The JSON
-// shape matches the TypeScript trainer layer's, so one file serves both
-// codebases. Committed captures are named kickr-core-<firmware>.json and every
+// shape is copied from the TypeScript trainer layer on the fm/ws-pr4-bluetooth branch.
+// Committed captures are named kickr-core-<firmware>.json and every
 // test run decodes them.
 
 public sealed record DeviceInformation
