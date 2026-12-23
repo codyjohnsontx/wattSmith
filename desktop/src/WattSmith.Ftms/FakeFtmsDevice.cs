@@ -6,8 +6,6 @@ using WattSmith.Ftms.Gatt;
 
 namespace WattSmith.Ftms;
 
-public sealed record FakePowerRange(int MinWatts, int MaxWatts, int IncrementWatts);
-
 public sealed record FakeFtmsOptions
 {
     public string Name { get; set; } = "KICKR CORE FAKE";
@@ -17,7 +15,7 @@ public sealed record FakeFtmsOptions
     public double ConnectDelayMs { get; set; } = 100;
     public double ErgTimeConstantMs { get; set; } = 1500;
     public double FreeRideWatts { get; set; } = 120;
-    public FakePowerRange PowerRange { get; set; } = new(0, 2000, 1);
+    public SupportedPowerRange PowerRange { get; set; } = new(0, 2000, 1);
     // Refuse Set Target Power with "operation failed" while cadence is 0, as a
     // KICKR CORE 2 does with a stopped flywheel.
     public bool RejectTargetsWhenStopped { get; set; } = true;
