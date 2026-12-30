@@ -226,6 +226,22 @@ public class ErgPolicyTests
     }
 
     [Fact]
+    public void ABiasChangeInTheQuietTimeWaitsInABlockThatBeganAtTheSameWatts()
+    {
+        var workout = Workout(200, Steady("a", 13, 50), Steady("b", 8, 50), Steady("c", 10, 75));
+        var writes = RideWrites(workout, new() { ErgQuietBeforeChangeMs = 2_000 }, new FtpBiasEvent(20_000, 110));
+        Assert.Equal([new(0, 100), new(10_000, 100), new(21_000, 165)], writes.Where(w => w.AtMs <= 21_000));
+    }
+
+    [Fact]
+    public void ARampThatBeginsAtTheLastTargetWaitsForTheRampIntervalAfterAReSend()
+    {
+        // Re-sends fall at 9.75 and 19.5 s, the second one just before the ramp.
+        var writes = RideWrites(FastRamp, new() { ErgRampMinIntervalMs = 3_000, ErgResendMs = 9_750 });
+        Assert.Equal([new(19_500, 100), new(22_500, 113)], writes.Where(w => w.AtMs is >= 19_500 and <= 22_500));
+    }
+
+    [Fact]
     public void ASegmentShorterThanTheQuietTimeStillGetsItsTarget()
     {
         var workout = Workout(200, Steady("a", 10, 50), Steady("b", 1, 150), Steady("c", 10, 60));

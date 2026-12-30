@@ -316,11 +316,10 @@ public static class RideReducer
         {
             next = SetTrainerErgMode(next, next.ErgEnabled && (CurrentTarget(next)?.Segment.ErgEnabled ?? true));
         }
-        if (ErgPolicy.TargetToSend(next, nowMs) is not { } target) return next;
-        return next with
-        {
-            TrainerCommands = next.TrainerCommands.Add(new SetTargetPowerCommand(target.Watts)),
-            Erg = new(target.Watts, nowMs) { LastSentSegmentIndex = target.Segment.Index },
-        };
+        var (target, erg) = ErgPolicy.Next(next, nowMs);
+        next = next with { Erg = erg };
+        return target is null
+            ? next
+            : next with { TrainerCommands = next.TrainerCommands.Add(new SetTargetPowerCommand(target.Watts)) };
     }
 }

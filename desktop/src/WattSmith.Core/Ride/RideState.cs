@@ -53,7 +53,7 @@ public sealed record SegmentStats(int SampleCount, double PowerSum, double Targe
 // the next target goes out at once.
 public sealed record ErgState(int? LastSentWatts = null, double? LastSentAtMs = null)
 {
-    // The segment that target belonged to; only the pacing options read it.
+    // The latest segment that target was right for, written or not; only the pacing options read it.
     public int? LastSentSegmentIndex { get; init; }
 }
 
