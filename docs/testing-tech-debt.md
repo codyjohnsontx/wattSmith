@@ -27,4 +27,4 @@
 - Reusable workout blocks remain browser-local until a server-backed prescription or planning workflow depends on them.
 - Add accessibility automation to the public demo smoke suite and explicit reduced-motion visual checks.
 - Ride-mode FIT output is verified by an independent decoder and a golden file, but no Wattsmith FIT file has been uploaded to Strava or intervals.icu yet. Keep the golden file as the upload sample until the [desktop app](https://github.com/codyjohnsontx/wattSmith/issues/33) records real rides.
-- The ride engine and simulated trainer are tested only in Vitest. Riding moved to the [desktop app](https://github.com/codyjohnsontx/wattSmith/issues/33), so no website page exercises the engine through the UI.
+- The ride engine and simulated trainer are tested only in Vitest and, as a C# port, in the desktop app's unit tests. Riding moved to the [desktop app](https://github.com/codyjohnsontx/wattSmith/issues/33), so no website page exercises the engine through the UI.

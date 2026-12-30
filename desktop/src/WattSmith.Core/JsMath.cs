@@ -1,8 +1,8 @@
-namespace WattSmith.Ftms.Codec;
+namespace WattSmith.Core;
 
-// Rounding and saturation copied from the TypeScript codec on the fm/ws-pr4-bluetooth branch,
-// so this port writes the bytes the copied vectors expect.
-internal static class JsMath
+// JavaScript's rounding and saturation, so code ported from TypeScript gives the same
+// watts, recorded rows and Bluetooth bytes as the original.
+public static class JsMath
 {
     // JavaScript's Math.round: halves round toward positive infinity
     // (Math.Round in .NET rounds halves to even).

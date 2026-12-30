@@ -15,7 +15,8 @@
     "db:migrate:dev": "dotenv -e .env.local -- prisma migrate dev",
     "db:studio": "dotenv -e .env.local -- prisma studio",
     "generate:export-fixtures": "tsx scripts/generateExportFixtures.ts",
-    "generate:ride-fixtures": "tsx scripts/generateRideFixtures.ts"
+    "generate:ride-fixtures": "tsx scripts/generateRideFixtures.ts",
+    "generate:engine-replays": "tsx scripts/generateEngineReplays.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",

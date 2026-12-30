@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Platform-free code (ride engine, workout importers, FIT writer) lands here in later PRs. -->
+  <!-- Platform-free code: the workout model, the ride engine and the simulated trainer. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>

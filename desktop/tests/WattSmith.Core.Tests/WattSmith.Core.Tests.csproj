@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WattSmith.Core\WattSmith.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Written from the TypeScript engine by `npm run generate:engine-replays` in the repository root. -->
+    <None Include="..\..\fixtures\ride-engine\*.json" LinkBase="fixtures\ride-engine" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\fixtures\export-workouts.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The website's exported files, linked into the test output from their place under docs/. -->
+    <None Include="..\..\..\docs\export-fixtures\*" LinkBase="fixtures\export-fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
