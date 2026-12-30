@@ -1,6 +1,7 @@
 namespace WattSmith.Core.Ride;
 
-// The defaults are those of the TypeScript engine; the golden replays run with them.
+// The defaults are those of the TypeScript engine; the golden replays run with them,
+// except where a replay sets its own options.
 public sealed record EngineOptions
 {
     // Tick deltas above this are clamped and reported as a clock gap.
@@ -31,8 +32,9 @@ public sealed record EngineOptions
     // ErgMinIntervalMs. A bias change made on a ramp waits for it too.
     public double ErgRampMinIntervalMs { get; init; }
 
-    // No writes for this long before the next segment starts, so the trainer has
-    // settled when its new target arrives.
+    // No writes for this long before the next segment's target is due (its start, or
+    // ErgLeadTimeMs earlier), so the trainer has settled when that target arrives. A
+    // free-ride segment has no target, so its start counts.
     public double ErgQuietBeforeChangeMs { get; init; }
 
     // Back within this long of a segment start goes to the previous segment.
