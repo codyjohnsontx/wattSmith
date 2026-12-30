@@ -110,6 +110,13 @@ public class WorkoutTests
             WorkoutValidator.Validate(workout).Select(issue => issue.Id));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void RejectsAnFtpThatIsNoPositiveNumber(double ftp) =>
+        Assert.Contains(WorkoutValidator.Validate(Workout(ftp, Steady("a", 60, 80))), issue => issue.Id == "workout-ftp");
+
     [Fact]
     public void LeavesWorkoutLevelIssuesWithoutAStepId()
     {

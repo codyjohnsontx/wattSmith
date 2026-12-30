@@ -33,7 +33,6 @@ public static class ErgPolicy
 
         var sinceLastMs = nowMs - lastAtMs;
         var changed = Math.Abs(desired.Watts - lastWatts) >= options.ErgMinDeltaWatts;
-        var minIntervalMs = options.ErgMinIntervalMs;
 
         // The pacing options never hold back the change to a new segment's target.
         if (!changed || desired.Segment.Index == state.Erg.LastSentSegmentIndex)
@@ -44,12 +43,12 @@ public static class ErgPolicy
             {
                 return null;
             }
-            if (desired.Segment.StartWatts != desired.Segment.EndWatts)
+            if (changed && desired.Segment.StartWatts != desired.Segment.EndWatts && sinceLastMs < options.ErgRampMinIntervalMs)
             {
-                minIntervalMs = Math.Max(minIntervalMs, options.ErgRampMinIntervalMs);
+                return null;
             }
         }
 
-        return (changed && sinceLastMs >= minIntervalMs) || sinceLastMs >= options.ErgResendMs ? desired : null;
+        return (changed && sinceLastMs >= options.ErgMinIntervalMs) || sinceLastMs >= options.ErgResendMs ? desired : null;
     }
 }

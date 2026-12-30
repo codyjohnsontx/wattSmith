@@ -108,6 +108,36 @@ public class SimulatedTrainerTests
         Assert.Equal([3_000, 4_000, 5_000, 6_000, 7_000, 8_000, 9_000, 10_000, 11_000, 12_000], times);
     }
 
+    [Theory]
+    [InlineData(TrainerStatus.Connecting)]
+    [InlineData(TrainerStatus.Connected)]
+    [InlineData(TrainerStatus.Reconnecting)]
+    public async Task StaysDisconnectedWhenAStatusHandlerDisconnects(TrainerStatus on)
+    {
+        var clock = new ManualClock();
+        var trainer = new SimulatedTrainer(clock);
+        var samplesAfter = 0;
+        trainer.SampleReceived += (_, _) => samplesAfter += trainer.Status == TrainerStatus.Connected ? 0 : 1;
+        trainer.StatusChanged += (_, status) =>
+        {
+            if (status == on) _ = trainer.DisconnectAsync();
+        };
+        trainer.DropConnectionAt(1, 5_000);
+        await trainer.ConnectAsync();
+        clock.Advance(20_000);
+        Assert.Equal(TrainerStatus.Disconnected, trainer.Status);
+        Assert.Equal(0, samplesAfter);
+    }
+
+    [Fact]
+    public async Task SendsNoMoreSamplesWhenASampleHandlerDisconnects()
+    {
+        var (clock, trainer, samples) = await ConnectAsync();
+        trainer.SampleReceived += (_, _) => _ = trainer.DisconnectAsync();
+        clock.Advance(10_000);
+        Assert.Single(samples);
+    }
+
     [Fact]
     public void ClampsTargetsToTheReportedPowerRange()
     {

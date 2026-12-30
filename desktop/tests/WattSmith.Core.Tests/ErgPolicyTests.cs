@@ -184,6 +184,15 @@ public class ErgPolicyTests
     }
 
     [Fact]
+    public void AReSendDoesNotCutTheRampIntervalShort()
+    {
+        var writes = RideWrites(FastRamp, new() { ErgRampMinIntervalMs = 3_000, ErgResendMs = 1_000 });
+        var ramp = writes.Where(w => w.AtMs is > 20_000 and < 40_000).ToList();
+        Assert.True(ramp.Count > 1);
+        Assert.All(Gaps(ramp), gap => Assert.Equal(3_000, gap));
+    }
+
+    [Fact]
     public void ANewRampStartsAtOnceEvenRightAfterAWriteInTheRampBefore()
     {
         var workout = Workout(200, Ramp("a", 10, 50, 100), Ramp("b", 10, 60, 90));

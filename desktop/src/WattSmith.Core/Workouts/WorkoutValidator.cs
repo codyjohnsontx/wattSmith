@@ -20,7 +20,7 @@ public static class WorkoutValidator
         {
             issues.Add(new("workout-name", IssueSeverity.Error, "Workout needs a name."));
         }
-        if (!(workout.Ftp > 0))
+        if (!double.IsFinite(workout.Ftp) || workout.Ftp <= 0)
         {
             issues.Add(new("workout-ftp", IssueSeverity.Error, "FTP must be greater than zero."));
         }

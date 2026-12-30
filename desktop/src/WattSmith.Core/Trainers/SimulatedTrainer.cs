@@ -95,7 +95,8 @@ public sealed class SimulatedTrainer : ITrainer
         if (Status == TrainerStatus.Connected) return Task.CompletedTask;
         ClearTimer(ref reconnectTimer);
         SetStatus(TrainerStatus.Connecting);
-        Establish();
+        // A status handler may have disconnected.
+        if (Status == TrainerStatus.Connecting) Establish();
         return Task.CompletedTask;
     }
 
@@ -185,8 +186,11 @@ public sealed class SimulatedTrainer : ITrainer
         ScheduleSample();
     }
 
-    // At most one sample loop runs at a time.
-    private void ScheduleSample() => sampleTimer ??= clock.SetTimeout(Step, options.SampleIntervalMs);
+    // At most one sample loop runs at a time, and none once a handler has disconnected.
+    private void ScheduleSample()
+    {
+        if (Status == TrainerStatus.Connected) sampleTimer ??= clock.SetTimeout(Step, options.SampleIntervalMs);
+    }
 
     private void Step()
     {
@@ -227,6 +231,7 @@ public sealed class SimulatedTrainer : ITrainer
         }
 
         SetStatus(TrainerStatus.Reconnecting);
+        if (Status != TrainerStatus.Reconnecting) return;
         reconnectTimer = clock.SetTimeout(
             () =>
             {
