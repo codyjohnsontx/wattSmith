@@ -1,7 +1,8 @@
 # Import fixtures
 
-Workout files the importer tests read (`src/lib/ride/formats/*.test.ts`), also
-handy for trying the Library tab's "Import file" button by hand.
+Workout files the importer tests read (`src/lib/ride/formats/*.test.ts` and the
+desktop app's `desktop/tests/WattSmith.Core.Tests`), also handy for trying the
+Library tab's "Import file" button by hand.
 
 All files here were written for Wattsmith and are covered by the repository
 license. None is copied from Zwift, TrainerRoad, TrainerDay or any other

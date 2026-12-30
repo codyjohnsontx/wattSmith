@@ -2,7 +2,6 @@ using System.Globalization;
 using WattSmith.Core.Ride;
 using WattSmith.Core.Trainers;
 using WattSmith.Core.Workouts;
-using static WattSmith.Core.Tests.TestWorkouts;
 
 namespace WattSmith.Core.Tests;
 
@@ -76,13 +75,8 @@ public class WholeRideTests
     [Fact]
     public async Task LetsTheRiderRideFreeAfterTheWarmupInsteadOfHoldingItsLastTarget()
     {
-        // The blocks of docs/import-fixtures/zwo/group_ride_freeride.zwo.
-        var (harness, powerAt) = RideFreely(Workout(
-            200,
-            Ramp("warmup", 600, 50, 70, WorkoutStepType.Warmup),
-            FreeRide("free ride", 1800),
-            FreeRide("max effort", 20),
-            FreeRide("free ride 2", 600)));
+        const string file = "group_ride_freeride.zwo";
+        var (harness, powerAt) = RideFreely(Importing.ImportOk(Importing.Bytes("import-fixtures", "zwo", file), file).Workout);
         await harness.StartAsync();
 
         harness.Advance(599_000);
@@ -99,11 +93,12 @@ public class WholeRideTests
     [Fact]
     public async Task ReleasesAMaxEffortAfterIntervalsAndRestoresErgForTheNextBlock()
     {
-        var (harness, powerAt) = RideFreely(Workout(
-            200,
-            Repeat("intervals", 2, Steady("on", 60, 115)),
-            FreeRide("max effort", 30),
-            Steady("steady", 120, 60)));
+        var (harness, powerAt) = RideFreely(Importing.ImportZwo(
+            """
+            <IntervalsT Repeat="2" OnDuration="60" OffDuration="0" OnPower="1.15"/>
+            <MaxEffort Duration="30"/>
+            <SteadyState Duration="120" Power="0.6"/>
+            """).Workout);
         await harness.StartAsync();
 
         harness.Advance(119_000);
