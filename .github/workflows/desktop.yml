@@ -5,11 +5,13 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
+      - 'docs/export-fixtures/**'
   push:
     branches: [main]
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
+      - 'docs/export-fixtures/**'
   workflow_dispatch:
 
 permissions:

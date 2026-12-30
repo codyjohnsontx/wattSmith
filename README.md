@@ -42,6 +42,8 @@ Required services and credentials are documented in [`.env.example`](.env.exampl
 
 A desktop app for riding workouts on a smart trainer is starting in [`desktop/`](desktop). It is a .NET 11 app built with [Avalonia](https://avaloniaui.net/) 12 for macOS, Windows and Linux. Today it is only a window with an "Open file" button. The code that reads and writes the trainer's Bluetooth messages is in place and tested against byte vectors from the Bluetooth specifications, but nothing connects to a trainer yet, and it does not talk to the website. Builds are not signed with an Apple or Microsoft developer certificate and are meant for testing.
 
+The ride engine is in place as a library (`src/WattSmith.Core`), ported from the website's TypeScript engine with a simulated trainer to test it. No screen uses it yet, so the app cannot ride a workout, and it has not driven a real trainer. The engine's tests replay rides recorded from the TypeScript engine, kept in `desktop/fixtures/ride-engine`. After a change to that engine, or to the workouts in `src/lib/workout/exportFixtures.ts` that the tests also use, run `npm run generate:engine-replays` in the repository root to write them again; `npm test` fails while they are out of date.
+
 ### Building it yourself
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). On Linux or Windows:
@@ -65,7 +67,7 @@ If your Mac cannot run that Xcode, download the build from CI instead.
 
 ### Downloading a CI build
 
-The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app on Linux, Windows and macOS for every change under `desktop/`, and attaches the Mac and Windows apps to each run. Downloading them needs a signed-in GitHub account. GitHub keeps them for 90 days.
+The [Desktop workflow](.github/workflows/desktop.yml) builds and tests the app on Linux, Windows and macOS for every change under `desktop/` or `docs/export-fixtures/`, and attaches the Mac and Windows apps to each run. Downloading them needs a signed-in GitHub account. GitHub keeps them for 90 days.
 
 1. Open the repository's **Actions** tab and choose the **Desktop** workflow.
 2. Open a green run and scroll to **Artifacts** at the bottom of the page.
