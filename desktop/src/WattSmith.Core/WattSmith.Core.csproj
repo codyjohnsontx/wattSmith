@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Platform-free code: the workout model, the ride engine and the simulated trainer. -->
+  <!-- Platform-free code: the workout model, the ride engine, the simulated trainer and the workout importers. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WattSmith.Core.Tests" />
+  </ItemGroup>
 </Project>

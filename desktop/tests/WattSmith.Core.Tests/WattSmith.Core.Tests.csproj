@@ -19,7 +19,8 @@
     <!-- Written from the TypeScript engine by `npm run generate:engine-replays` in the repository root. -->
     <None Include="..\..\fixtures\ride-engine\*.json" LinkBase="fixtures\ride-engine" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\fixtures\export-workouts.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The website's exported files, linked into the test output from their place under docs/. -->
+    <!-- The website's workout files, linked into the test output from their place under docs/. -->
     <None Include="..\..\..\docs\export-fixtures\*" LinkBase="fixtures\export-fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\import-fixtures\**" LinkBase="fixtures\import-fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
