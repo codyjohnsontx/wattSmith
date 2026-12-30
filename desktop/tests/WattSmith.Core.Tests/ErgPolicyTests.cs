@@ -242,4 +242,12 @@ public class ErgPolicyTests
         Assert.DoesNotContain(writes, w => w.AtMs is >= 37_000 and < 39_000);
         Assert.Contains(new Write(39_000, 120), writes);
     }
+
+    [Fact]
+    public void LeadTimeDoesNotMoveTheQuietTimeBeforeAFreeRide()
+    {
+        var workout = Workout(200, Steady("a", 20, 50), Ramp("b", 20, 50, 100), FreeRide("c", 20));
+        var writes = RideWrites(workout, new() { ErgLeadTimeMs = 2_000, ErgQuietBeforeChangeMs = 2_000 });
+        Assert.Equal(new Write(37_750, 189), writes.Last(w => w.AtMs < 40_000));
+    }
 }

@@ -38,7 +38,8 @@ public static class ErgPolicy
         // The pacing options never hold back the change to a new segment's target.
         if (!changed || desired.Segment.Index == state.Erg.LastSentSegmentIndex)
         {
-            var untilChangeMs = current.SecondsLeft * 1000 - options.ErgLeadTimeMs;
+            var leadMs = current.NextSegment is { ErgEnabled: true } ? options.ErgLeadTimeMs : 0;
+            var untilChangeMs = current.SecondsLeft * 1000 - leadMs;
             if (current.NextSegment is not null && options.ErgQuietBeforeChangeMs > 0 && untilChangeMs <= options.ErgQuietBeforeChangeMs)
             {
                 return null;

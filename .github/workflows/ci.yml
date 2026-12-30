@@ -2,14 +2,18 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore:
-      - 'desktop/**'
-      - '.github/workflows/desktop.yml'
+    paths:
+      - '**'
+      - '!desktop/**'
+      - '!.github/workflows/desktop.yml'
+      - 'desktop/fixtures/**'
   push:
     branches: [main]
-    paths-ignore:
-      - 'desktop/**'
-      - '.github/workflows/desktop.yml'
+    paths:
+      - '**'
+      - '!desktop/**'
+      - '!.github/workflows/desktop.yml'
+      - 'desktop/fixtures/**'
 
 permissions:
   contents: read
